@@ -38,6 +38,7 @@ const EMPTY_ITEM = {
   photos: [],
   bought: false,
   hearts: 0,
+  note: '',
 }
 
 function loadItems() {
@@ -92,21 +93,22 @@ function formatPrice(price, currency = 'EUR') {
 
 /* ---------- Icônes ---------- */
 
-const Icon = ({ d, className = 'size-5', strokeWidth = 2 }) => (
+// Iconographie au trait fin uniforme (1,5 px), selon la charte.
+const Icon = ({ d, className = 'size-5', strokeWidth = 1.5 }) => (
   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round" className={className} aria-hidden="true">
     {d}
   </svg>
 )
-const PlusIcon = (p) => <Icon {...p} strokeWidth={2.4} d={<path d="M12 5v14M5 12h14" />} />
+const PlusIcon = (p) => <Icon {...p} d={<path d="M12 5v14M5 12h14" />} />
 const ChevronIcon = (p) => <Icon {...p} d={<path d="m6 9 6 6 6-6" />} />
-// ring : contour de la couleur du fond, pour séparer les cœurs empilés.
-const HeartShape = ({ filled, ring, className }) => (
-  <svg viewBox="-1 -1 26 26" className={className} aria-hidden="true" fill={filled ? 'currentColor' : 'none'} stroke={ring ? 'var(--color-surface)' : 'currentColor'} strokeWidth={ring ? 2.5 : 2} strokeLinejoin="round">
+const HeartShape = ({ filled, className }) => (
+  <svg viewBox="0 0 24 24" className={className} aria-hidden="true" fill={filled ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round">
     <path d="M12 20.5s-7.5-4.6-9.3-9.2C1.4 8 3.4 4.5 7 4.5c2.1 0 3.6 1.2 5 3 1.4-1.8 2.9-3 5-3 3.6 0 5.6 3.5 4.3 6.8-1.8 4.6-9.3 9.2-9.3 9.2z" />
   </svg>
 )
 
-// Cœurs empilés : un toucher ajoute un cœur (jusqu'à 3), puis revient à zéro.
+// Coup de cœur de 0 à 3 : un seul cœur doré, le niveau en chiffre à côté.
+// Un toucher augmente le niveau, puis revient à zéro après 3.
 function Hearts({ count, onChange }) {
   const label = count ? `Coup de cœur : ${count} sur ${MAX_HEARTS}` : 'Ajouter aux favoris'
   return (
@@ -114,22 +116,10 @@ function Hearts({ count, onChange }) {
       onClick={() => onChange((count + 1) % (MAX_HEARTS + 1))}
       aria-label={label}
       title={label}
-      className="flex h-11 min-w-11 shrink-0 items-center justify-center rounded-xl px-1 active:scale-95"
+      className="flex h-11 min-w-11 shrink-0 items-center justify-center gap-0.5 rounded-xl px-1 active:scale-95"
     >
-      {count === 0 ? (
-        <HeartShape className="size-6 text-muted" />
-      ) : (
-        <span className="flex items-center">
-          {Array.from({ length: count }, (_, i) => (
-            <HeartShape
-              key={i}
-              filled
-              ring
-              className={`size-7 text-spark ${i > 0 ? '-ml-3.5' : ''}`}
-            />
-          ))}
-        </span>
-      )}
+      <HeartShape filled={count > 0} className={`size-6 ${count > 0 ? 'text-gold' : 'text-muted'}`} />
+      {count > 1 && <span className="w-2 text-xs font-semibold text-gold">{count}</span>}
     </button>
   )
 }
@@ -141,7 +131,7 @@ const SparkleIcon = ({ className }) => (
 )
 
 const ImageIcon = (p) => (
-  <Icon {...p} strokeWidth={1.6} d={<><rect x="3" y="4" width="18" height="16" rx="3" /><circle cx="9" cy="10" r="2" /><path d="m21 16-5-5-9 9" /></>} />
+  <Icon {...p} d={<><rect x="3" y="4" width="18" height="16" rx="3" /><circle cx="9" cy="10" r="2" /><path d="m21 16-5-5-9 9" /></>} />
 )
 
 /* ---------- Composants ---------- */
@@ -181,6 +171,9 @@ function EditForm({ item, onSave, onCancel }) {
       </Field>
       <Field label="Matière (vêtements)"><input className={inputClass} value={draft.material} onChange={set('material')} placeholder="100 % coton…" /></Field>
       <Field label="Provenance"><input className={inputClass} value={draft.origin} onChange={set('origin')} placeholder="Portugal, Italie…" /></Field>
+      <Field label="Note personnelle">
+        <textarea rows={2} className={`${inputClass} h-auto py-2`} value={draft.note} onChange={set('note')} placeholder="Taille, couleur, occasion…" />
+      </Field>
       <Field label="Photos (une adresse d'image par ligne)">
         <textarea rows={3} className={`${inputClass} h-auto py-2`} value={draft.photosText} onChange={set('photosText')} />
       </Field>
@@ -212,7 +205,7 @@ function Photos({ photos, title }) {
               key={src + i}
               onClick={() => setMain(i)}
               aria-label={`Photo ${i + 1}`}
-              className={`size-14 shrink-0 overflow-hidden rounded-lg border-2 bg-photo ${src === current ? 'border-spark' : 'border-transparent'}`}
+              className={`size-14 shrink-0 overflow-hidden rounded-lg border-2 bg-photo ${src === current ? 'border-gold' : 'border-transparent'}`}
             >
               <img src={src} alt="" className="size-full object-cover" />
             </button>
@@ -238,20 +231,20 @@ function ItemRow({ item, open, onToggle, onUpdate, onDelete }) {
   const thumb = item.photos[0]
 
   return (
-    <li className={`overflow-hidden rounded-2xl border border-line bg-surface transition-opacity ${item.bought && !open ? 'opacity-55' : ''}`}>
+    <li className={`overflow-hidden rounded-2xl border border-line/60 bg-surface transition-opacity ${item.bought && !open ? 'opacity-55' : ''}`}>
       <div className="flex items-center pr-1">
       <button
         onClick={onToggle}
         aria-expanded={open}
-        className="flex min-h-[72px] min-w-0 flex-1 items-center gap-3 py-2.5 pl-3 text-left active:bg-photo/50"
+        className="flex min-h-[76px] min-w-0 flex-1 items-center gap-3.5 py-3 pl-3.5 text-left active:bg-photo/50"
       >
-        <div className="flex size-13 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-photo text-gold">
+        <div className="flex size-13 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-photo text-muted">
           {thumb ? <img src={thumb} alt="" className="size-full object-cover" /> : <ImageIcon className="size-6" />}
         </div>
         <div className="flex min-w-0 flex-1 flex-col">
-          {item.brand && <span className="truncate text-[11px] font-bold uppercase tracking-wider text-muted">{item.brand}</span>}
+          {item.brand && <span className="truncate text-[11px] font-medium uppercase tracking-wider text-muted">{item.brand}</span>}
           <span className={`truncate text-[15px] font-semibold text-ink ${item.bought ? 'line-through' : ''}`}>{item.title || item.site}</span>
-          <span className="text-[15px] font-bold text-spark">{formatPrice(item.price, item.currency)}</span>
+          <span className="text-sm font-medium text-muted">{formatPrice(item.price, item.currency)}</span>
         </div>
       </button>
       <Hearts count={item.hearts ?? 0} onChange={(hearts) => onUpdate({ ...item, hearts })} />
@@ -261,7 +254,7 @@ function ItemRow({ item, open, onToggle, onUpdate, onDelete }) {
       </div>
 
       {open && (
-        <div className="flex flex-col gap-3 px-3 pb-3.5">
+        <div className="flex flex-col gap-3.5 px-3.5 pb-4">
           {editing ? (
             <EditForm
               item={item}
@@ -271,6 +264,7 @@ function ItemRow({ item, open, onToggle, onUpdate, onDelete }) {
           ) : (
             <>
               <Photos photos={item.photos} title={item.title} />
+              {item.note && <p className="m-0 font-serif text-sm italic leading-relaxed text-ink/90">« {item.note} »</p>}
               <dl className="m-0 flex flex-col gap-1.5 border-y border-line py-2.5">
                 <Spec label="Marque" value={item.brand} />
                 <Spec label="Catégorie" value={item.category} />
@@ -281,14 +275,14 @@ function ItemRow({ item, open, onToggle, onUpdate, onDelete }) {
               <div className="flex gap-2">
                 <button
                   onClick={() => onUpdate({ ...item, bought: !item.bought })}
-                  className={`h-11 flex-1 rounded-xl border text-sm font-medium ${item.bought ? 'border-spark text-spark' : 'border-line text-ink'}`}
+                  className={`h-11 flex-1 rounded-xl border text-sm font-medium ${item.bought ? 'border-gold bg-gold text-night' : 'border-line text-ink'}`}
                 >
                   {item.bought ? '↺ À acheter' : '✓ Acheté'}
                 </button>
                 <button onClick={() => setEditing(true)} className="h-11 flex-1 rounded-xl border border-line text-sm font-medium text-ink">
                   Modifier
                 </button>
-                <a href={item.url} target="_blank" rel="noreferrer" className="flex h-11 flex-1 items-center justify-center rounded-xl bg-gold text-sm font-semibold text-night">
+                <a href={item.url} target="_blank" rel="noreferrer" className="flex h-11 flex-1 items-center justify-center rounded-xl border border-line text-sm font-medium text-ink">
                   Voir
                 </a>
               </div>
@@ -370,9 +364,9 @@ export default function App() {
 
   return (
     <div className="mx-auto flex min-h-dvh max-w-xl flex-col bg-night font-sans text-ink">
-      <header className="flex flex-col gap-3.5 border-b border-line px-4 pb-3 pt-[max(1.25rem,env(safe-area-inset-top))]">
+      <header className="flex flex-col gap-4 border-b border-line px-5 pb-4 pt-[max(1.25rem,env(safe-area-inset-top))]">
         <div className="flex items-center justify-between">
-          <h1 className="m-0 flex items-center gap-2 text-3xl font-extrabold tracking-tight text-ink">
+          <h1 className="m-0 flex items-center gap-2.5 font-display text-[28px] font-bold tracking-tight text-ink">
             <img src={`${import.meta.env.BASE_URL}logo-lamp.png`} alt="" className="h-9 w-auto" />
             <span>
               Wishl
@@ -385,7 +379,7 @@ export default function App() {
           </h1>
           <div className="text-right text-xs text-muted">
             Reste à acheter
-            <div className="text-base font-bold text-spark">{formatPrice(total, 'EUR')}</div>
+            <div className="font-display text-base font-bold text-ink">{formatPrice(total, 'EUR')}</div>
           </div>
         </div>
 
@@ -434,11 +428,11 @@ export default function App() {
             </button>
           </div>
         </form>
-        {message && <p className="m-0 text-sm text-spark">{message}</p>}
+        {message && <p className="m-0 text-sm text-muted">{message}</p>}
 
         {items.length > 0 && (
           <div className="flex flex-col gap-2.5">
-            <div className="no-scrollbar -mx-4 flex gap-2 overflow-x-auto px-4">
+            <div className="no-scrollbar -mx-5 flex gap-2 overflow-x-auto px-5">
               {['Tous', ...(hasFavorites ? [FAVORITES] : []), ...categories].map((c) => (
                 <button
                   key={c}
@@ -448,7 +442,7 @@ export default function App() {
                 >
                   {c === FAVORITES ? (
                     <>
-                      <HeartShape filled className={`size-4 ${c === activeFilter ? 'text-night' : 'text-spark'}`} />
+                      <HeartShape filled className={`size-4 ${c === activeFilter ? 'text-night' : 'text-gold'}`} />
                       Favoris
                     </>
                   ) : (
@@ -478,15 +472,14 @@ export default function App() {
         {allCategories.map((c) => <option key={c} value={c} />)}
       </datalist>
 
-      <main className="flex-1 px-3 pb-[max(1.5rem,env(safe-area-inset-bottom))] pt-3">
+      <main className="flex-1 px-4 pb-[max(1.5rem,env(safe-area-inset-bottom))] pt-4">
         {shown.length === 0 ? (
-          <p className="mt-16 text-center text-muted">
-            Aucun article pour l'instant.
-            <br />
-            Collez le lien d'un produit ci-dessus.
-          </p>
+          <div className="mt-16 flex flex-col items-center gap-2 text-center">
+            <p className="m-0 font-display text-xl font-bold text-ink">Aucune envie pour l'instant</p>
+            <p className="m-0 font-serif text-sm italic text-muted">« Collez le lien d'un article pour lui trouver sa place. »</p>
+          </div>
         ) : (
-          <ul className="m-0 flex list-none flex-col gap-2 p-0">
+          <ul className="m-0 flex list-none flex-col gap-3 p-0">
             {shown.map((item) => (
               <ItemRow
                 key={item.id}

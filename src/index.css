@@ -1,16 +1,18 @@
 @import "tailwindcss";
 
-/* Identité visuelle Wishlist : nuit indigo et or */
+/* Charte graphique Wishlist — palette officielle */
 @theme {
-  --font-sans: "Plus Jakarta Sans", system-ui, sans-serif;
-  --color-night: #120b2a;
-  --color-surface: #1c1540;
-  --color-photo: #271f52;
-  --color-line: #31295f;
-  --color-ink: #ffffff;
-  --color-muted: #b7b0d9;
-  --color-gold: #f4b33d;
-  --color-spark: #ffd36b;
+  --font-sans: "Inter", system-ui, sans-serif;               /* Corps & interface */
+  --font-display: "Plus Jakarta Sans", "Inter", sans-serif;  /* Titres & collections */
+  --font-serif: "Lora", Georgia, serif;                      /* Notes de curation */
+
+  --color-night: #141129;   /* Bleu Nuit Profond : fond principal */
+  --color-surface: #1f1b3d; /* Velours Nocturne : cartes, surfaces surélevées */
+  --color-gold: #f4b223;    /* Or Étincelle : ajout, coup de cœur, éléments actifs */
+  --color-ink: #f8f7fc;     /* Ivoire Clair : typographie principale */
+  --color-muted: #9893b5;   /* Brume Astrale : métadonnées, prix, catégories */
+  --color-photo: #29244d;   /* dérivé du Velours Nocturne */
+  --color-line: #2e2956;    /* dérivé du Velours Nocturne */
 }
 
 html { background: var(--color-night); color-scheme: dark; }
