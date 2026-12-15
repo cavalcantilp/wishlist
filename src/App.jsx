@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react'
-
-const STORAGE_KEY = 'wishlist.items.v1'
+import { Brand } from './components/Brand'
+import { useAuth } from './state/AuthContext'
+import { EMPTY_ITEM, useData } from './state/DataContext'
+import { useSync } from './state/SyncContext'
 
 const DEFAULT_CATEGORIES = ['Vêtements', 'Chaussures', 'Accessoires', 'Électronique', 'Maison', 'Beauté', 'Loisirs']
 const NEW_CATEGORY = '__new__'
@@ -23,31 +25,6 @@ function comparePrice(a, b, direction) {
   if (pa === null) return 1
   if (pb === null) return -1
   return (pa - pb) * direction
-}
-
-const EMPTY_ITEM = {
-  url: '',
-  title: '',
-  brand: '',
-  price: '',
-  currency: 'EUR',
-  category: '',
-  material: '',
-  origin: '',
-  site: '',
-  photos: [],
-  bought: false,
-  hearts: 0,
-  note: '',
-}
-
-function loadItems() {
-  try {
-    const raw = JSON.parse(localStorage.getItem(STORAGE_KEY)) ?? []
-    return raw.map((item) => ({ ...EMPTY_ITEM, ...item }))
-  } catch {
-    return []
-  }
 }
 
 // Lit titre, marque, prix et photo d'une page via l'API publique Microlink (compatible CORS).
@@ -124,11 +101,7 @@ function Hearts({ count, onChange }) {
   )
 }
 
-const SparkleIcon = ({ className }) => (
-  <svg viewBox="0 0 24 24" className={className} fill="currentColor" aria-hidden="true">
-    <path d="M12 0c.6 6.2 5.8 11.4 12 12-6.2.6-11.4 5.8-12 12-.6-6.2-5.8-11.4-12-12C6.2 11.4 11.4 6.2 12 0z" />
-  </svg>
-)
+const UserIcon = (p) => <Icon {...p} d={<><circle cx="12" cy="8" r="4" /><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6" /></>} />
 
 const ImageIcon = (p) => (
   <Icon {...p} d={<><rect x="3" y="4" width="18" height="16" rx="3" /><circle cx="9" cy="10" r="2" /><path d="m21 16-5-5-9 9" /></>} />
@@ -212,6 +185,7 @@ function Photos({ photos, title }) {
           ))}
         </div>
       )}
+    {accountOpen && <AccountPanel onClose={() => setAccountOpen(false)} />}
     </div>
   )
 }
@@ -300,8 +274,53 @@ function ItemRow({ item, open, onToggle, onUpdate, onDelete }) {
   )
 }
 
+const SYNC_LABELS = {
+  idle: 'En attente',
+  syncing: 'Synchronisation…',
+  synced: 'À jour sur tous vos appareils',
+  error: 'Échec de la synchronisation',
+}
+
+function AccountPanel({ onClose }) {
+  const { user, signOut } = useAuth()
+  const { status, syncNow } = useSync()
+  return (
+    <div className="fixed inset-0 z-20 flex items-end justify-center bg-night/70" onClick={onClose}>
+      <div
+        role="dialog"
+        aria-label="Mon compte"
+        onClick={(e) => e.stopPropagation()}
+        className="flex w-full max-w-xl flex-col gap-4 rounded-t-3xl border-t border-line bg-surface px-5 pt-5 pb-[max(1.5rem,env(safe-area-inset-bottom))]"
+      >
+        <div className="flex flex-col gap-1">
+          <h2 className="m-0 font-display text-xl font-bold text-ink">Mon compte</h2>
+          <p className="m-0 truncate text-sm text-muted">{user?.email}</p>
+        </div>
+        <div className="flex items-center gap-2 text-sm">
+          <span className={`size-2 rounded-full ${status === 'error' ? 'bg-red-400' : status === 'synced' ? 'bg-gold' : 'bg-muted'}`} />
+          <span className="text-ink">{SYNC_LABELS[status]}</span>
+        </div>
+        <button onClick={() => void syncNow()} className="h-12 rounded-xl border border-line text-ink">
+          Synchroniser maintenant
+        </button>
+        <button
+          onClick={() => {
+            onClose()
+            void signOut()
+          }}
+          className="h-12 rounded-xl border border-line text-muted"
+        >
+          Se déconnecter
+        </button>
+      </div>
+    </div>
+  )
+}
+
 export default function App() {
-  const [items, setItems] = useState(loadItems)
+  const { items, addItem: saveItem, updateItem, deleteItem } = useData()
+  const { status } = useSync()
+  const [accountOpen, setAccountOpen] = useState(false)
   const [url, setUrl] = useState('')
   const [loading, setLoading] = useState(false)
   const [message, setMessage] = useState('')
@@ -314,10 +333,6 @@ export default function App() {
   useEffect(() => {
     localStorage.setItem('wishlist.sort', sort)
   }, [sort])
-
-  useEffect(() => {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(items))
-  }, [items])
 
   const addItem = async (e) => {
     e.preventDefault()
@@ -343,16 +358,13 @@ export default function App() {
       setMessage('Page illisible automatiquement : complétez l’article avec « Modifier ».')
     }
     const item = { ...EMPTY_ITEM, ...meta, category: chosenCategory, id: crypto.randomUUID(), url: clean, addedAt: Date.now() }
-    setItems((prev) => [item, ...prev])
+    saveItem(item)
     setOpenId(item.id)
     setUrl('')
     setNewCategory('')
     if (category === NEW_CATEGORY) setCategory(chosenCategory)
     setLoading(false)
   }
-
-  const updateItem = (updated) => setItems((prev) => prev.map((i) => (i.id === updated.id ? updated : i)))
-  const deleteItem = (id) => setItems((prev) => prev.filter((i) => i.id !== id))
 
   const categories = [...new Set(items.map((i) => i.category).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'fr'))
   const allCategories = [...new Set([...DEFAULT_CATEGORIES, ...categories])]
@@ -366,20 +378,20 @@ export default function App() {
     <div className="mx-auto flex min-h-dvh max-w-xl flex-col bg-night font-sans text-ink">
       <header className="flex flex-col gap-4 border-b border-line px-5 pb-4 pt-[max(1.25rem,env(safe-area-inset-top))]">
         <div className="flex items-center justify-between">
-          <h1 className="m-0 flex items-center gap-2.5 font-display text-[28px] font-bold tracking-tight text-ink">
-            <img src={`${import.meta.env.BASE_URL}logo-lamp.png`} alt="" className="h-9 w-auto" />
-            <span>
-              Wishl
-              <span className="relative">
-                i
-                <SparkleIcon className="absolute top-[-0.12em] left-1/2 size-3 -translate-x-1/2 text-gold" />
-              </span>
-              st
-            </span>
-          </h1>
+<h1 className="m-0"><Brand /></h1>
+          <div className="flex items-center gap-1">
           <div className="text-right text-xs text-muted">
             Reste à acheter
             <div className="font-display text-base font-bold text-ink">{formatPrice(total, 'EUR')}</div>
+          </div>
+          <button
+            onClick={() => setAccountOpen(true)}
+            aria-label="Mon compte"
+            className="relative -mr-2 flex size-11 items-center justify-center text-muted"
+          >
+            <UserIcon className="size-6" />
+            {status === 'error' && <span className="absolute top-2.5 right-2.5 size-2 rounded-full bg-red-400" />}
+          </button>
           </div>
         </div>
 
@@ -493,6 +505,7 @@ export default function App() {
           </ul>
         )}
       </main>
+      {accountOpen && <AccountPanel onClose={() => setAccountOpen(false)} />}
     </div>
   )
 }

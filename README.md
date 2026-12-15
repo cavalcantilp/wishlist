@@ -1,6 +1,24 @@
 # Wishlist
 
-Application React (Vite) pour enregistrer des articles à acheter à partir de leur lien : titre, prix, photos, marque, matière, provenance.
+Application web mobile (PWA) pour enregistrer des articles à acheter à partir de leur lien : titre, prix, photos, marque, matière, provenance, catégorie, coups de cœur et notes.
 
-- `npm install` puis `npm run dev` pour lancer en local.
-- Chaque push sur `main` déploie automatiquement sur GitHub Pages.
+## Fonctionnement
+
+- **Connexion** : Google ou e-mail / mot de passe, via Supabase (même projet que FufsGym).
+- **Synchronisation** : toute la liste d'un utilisateur est enregistrée dans une ligne de la table `wishlist_data` (RLS : chacun ne voit que sa ligne). Synchronisation à la connexion, au retour au premier plan, 1,5 s après chaque modification et en passant en arrière-plan. En cas de modifications des deux côtés, l'utilisateur choisit la version à garder.
+- **Hors ligne** : les données sont aussi gardées sur l'appareil (localStorage) et l'app est installable (manifest + service worker via `vite-plugin-pwa`).
+
+## Mise en place Supabase (une seule fois)
+
+1. Exécuter `supabase/migrations/20261215_wishlist_data.sql` dans le SQL Editor du projet.
+2. Authentication → URL Configuration → Redirect URLs : ajouter `https://cavalcantilp.github.io/wishlist/` (et `http://localhost:5173/wishlist/` pour le développement).
+
+## Développement
+
+```bash
+npm install
+npm run dev
+npm run build
+```
+
+Chaque push sur `main` déploie automatiquement sur GitHub Pages.
