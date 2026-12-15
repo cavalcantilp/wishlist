@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Brand } from './components/Brand'
+import { readProductData } from './lib/productData'
 import { useAuth } from './state/AuthContext'
 import { EMPTY_ITEM, useData } from './state/DataContext'
 import { useSync } from './state/SyncContext'
@@ -27,8 +28,9 @@ function comparePrice(a, b, direction) {
   return (pa - pb) * direction
 }
 
-// Lit titre, marque, prix et photo d'une page via l'API publique Microlink (compatible CORS).
-async function fetchMetadata(url) {
+// Lit titre, marque, prix et photos d'une page via l'API publique Microlink (compatible CORS) :
+// balises og:/product: et données produit structurées (JSON-LD).
+async function callMicrolink(url, withStructuredData) {
   const api = new URL('https://api.microlink.io/')
   api.searchParams.set('url', url)
   const rules = {
@@ -40,17 +42,35 @@ async function fetchMetadata(url) {
     api.searchParams.set(`data.${key}.selector`, selector)
     api.searchParams.set(`data.${key}.attr`, 'content')
   }
+  if (withStructuredData) {
+    api.searchParams.set('data.ldjson.selectorAll', 'script[type="application/ld+json"]')
+    api.searchParams.set('data.ldjson.attr', 'html')
+  }
   const res = await fetch(api, { signal: AbortSignal.timeout(15000) })
   const json = await res.json()
   if (json.status !== 'success') throw new Error(json.message || 'Échec de la récupération')
-  const d = json.data
+  return json.data
+}
+
+async function fetchMetadata(url) {
+  let d
+  try {
+    d = await callMicrolink(url, true)
+  } catch {
+    // Si la lecture des données structurées est refusée, on retente avec les balises seules.
+    d = await callMicrolink(url, false)
+  }
+  const product = readProductData(d.ldjson, url)
+  const ogImage = d.image?.url ? [d.image.url] : []
   return {
-    title: d.title || '',
-    brand: d.brand || '',
-    price: d.price ? String(d.price) : '',
-    currency: d.currency || 'EUR',
+    title: d.title || product.title || '',
+    brand: product.brand || d.brand || '',
+    price: product.price || (d.price ? String(d.price) : ''),
+    currency: (product.price && product.currency) || d.currency || 'EUR',
+    material: product.material || '',
+    origin: product.origin || '',
     site: new URL(url).hostname.replace(/^www\./, ''),
-    photos: d.image?.url ? [d.image.url] : [],
+    photos: product.photos?.length ? product.photos.slice(0, 8) : ogImage,
   }
 }
 
