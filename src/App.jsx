@@ -1,104 +1,254 @@
 import { useEffect, useState } from 'react'
-import './index.css'
 
 const STORAGE_KEY = 'wishlist.items.v1'
 
+const DEFAULT_CATEGORIES = ['Vêtements', 'Chaussures', 'Accessoires', 'Électronique', 'Maison', 'Beauté', 'Loisirs']
+const NEW_CATEGORY = '__new__'
+
+const SORTS = {
+  recent: { label: 'Plus récents', compare: (a, b) => (b.addedAt ?? 0) - (a.addedAt ?? 0) },
+  priceAsc: { label: 'Prix croissant', compare: (a, b) => comparePrice(a, b, 1) },
+  priceDesc: { label: 'Prix décroissant', compare: (a, b) => comparePrice(a, b, -1) },
+}
+
+// Les articles sans prix restent toujours en fin de liste.
+function comparePrice(a, b, direction) {
+  const pa = a.price === '' ? null : toNumber(a.price)
+  const pb = b.price === '' ? null : toNumber(b.price)
+  if (pa === null && pb === null) return 0
+  if (pa === null) return 1
+  if (pb === null) return -1
+  return (pa - pb) * direction
+}
+
+const EMPTY_ITEM = {
+  url: '',
+  title: '',
+  brand: '',
+  price: '',
+  currency: 'EUR',
+  category: '',
+  material: '',
+  origin: '',
+  site: '',
+  photos: [],
+  bought: false,
+}
+
 function loadItems() {
   try {
-    return JSON.parse(localStorage.getItem(STORAGE_KEY)) ?? []
+    const raw = JSON.parse(localStorage.getItem(STORAGE_KEY)) ?? []
+    return raw.map((item) => ({ ...EMPTY_ITEM, ...item }))
   } catch {
     return []
   }
 }
 
-// Récupère titre, image et prix d'une page via l'API publique Microlink (compatible CORS).
+// Lit titre, marque, prix et photo d'une page via l'API publique Microlink (compatible CORS).
 async function fetchMetadata(url) {
   const api = new URL('https://api.microlink.io/')
   api.searchParams.set('url', url)
-  api.searchParams.set('data.price.selector', 'meta[property$="price:amount"]')
-  api.searchParams.set('data.price.attr', 'content')
-  api.searchParams.set('data.currency.selector', 'meta[property$="price:currency"]')
-  api.searchParams.set('data.currency.attr', 'content')
+  const rules = {
+    price: 'meta[property$="price:amount"]',
+    currency: 'meta[property$="price:currency"]',
+    brand: 'meta[property$="brand"]',
+  }
+  for (const [key, selector] of Object.entries(rules)) {
+    api.searchParams.set(`data.${key}.selector`, selector)
+    api.searchParams.set(`data.${key}.attr`, 'content')
+  }
   const res = await fetch(api, { signal: AbortSignal.timeout(15000) })
   const json = await res.json()
   if (json.status !== 'success') throw new Error(json.message || 'Échec de la récupération')
   const d = json.data
   return {
-    title: d.title || url,
-    image: d.image?.url || d.logo?.url || '',
+    title: d.title || '',
+    brand: d.brand || '',
     price: d.price ? String(d.price) : '',
     currency: d.currency || 'EUR',
-    site: d.publisher || new URL(url).hostname,
+    site: new URL(url).hostname.replace(/^www\./, ''),
+    photos: d.image?.url ? [d.image.url] : [],
   }
 }
 
-function formatPrice(price, currency) {
-  const n = Number(String(price).replace(',', '.'))
-  if (!price || Number.isNaN(n)) return 'Prix inconnu'
+function toNumber(price) {
+  const n = Number(String(price).replace(/\s/g, '').replace(',', '.'))
+  return Number.isFinite(n) ? n : 0
+}
+
+function formatPrice(price, currency = 'EUR') {
+  if (price === '' || price == null) return 'Prix ?'
   try {
-    return new Intl.NumberFormat('fr-FR', { style: 'currency', currency: currency || 'EUR' }).format(n)
+    return new Intl.NumberFormat('fr-FR', { style: 'currency', currency: currency || 'EUR' }).format(toNumber(price))
   } catch {
-    return `${n} ${currency}`
+    return `${toNumber(price)} ${currency}`
   }
 }
 
-function ItemCard({ item, onUpdate, onDelete }) {
-  const [editing, setEditing] = useState(false)
-  const [draft, setDraft] = useState(item)
-  const [photoIndex, setPhotoIndex] = useState(0)
-  const photos = item.photos.filter(Boolean)
+/* ---------- Icônes ---------- */
 
-  const save = () => {
-    onUpdate({ ...draft, photos: draft.photos.filter(Boolean) })
-    setEditing(false)
+const Icon = ({ d, className = 'size-5', strokeWidth = 2 }) => (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round" className={className} aria-hidden="true">
+    {d}
+  </svg>
+)
+const PlusIcon = (p) => <Icon {...p} strokeWidth={2.4} d={<path d="M12 5v14M5 12h14" />} />
+const ChevronIcon = (p) => <Icon {...p} d={<path d="m6 9 6 6 6-6" />} />
+const ImageIcon = (p) => (
+  <Icon {...p} strokeWidth={1.6} d={<><rect x="3" y="4" width="18" height="16" rx="3" /><circle cx="9" cy="10" r="2" /><path d="m21 16-5-5-9 9" /></>} />
+)
+
+/* ---------- Composants ---------- */
+
+function Field({ label, children }) {
+  return (
+    <label className="flex flex-col gap-1 text-xs text-muted">
+      {label}
+      {children}
+    </label>
+  )
+}
+
+const inputClass =
+  'h-11 w-full min-w-0 rounded-xl border border-line bg-ocean px-3 text-base text-ink placeholder:text-muted/70 focus:border-sky focus:outline-none'
+
+function EditForm({ item, onSave, onCancel }) {
+  const [draft, setDraft] = useState({ ...item, photosText: item.photos.join('\n') })
+  const set = (key) => (e) => setDraft({ ...draft, [key]: e.target.value })
+
+  const save = (e) => {
+    e.preventDefault()
+    const { photosText, ...rest } = draft
+    onSave({ ...rest, photos: photosText.split('\n').map((s) => s.trim()).filter(Boolean) })
   }
 
   return (
-    <li className={`card ${item.bought ? 'bought' : ''}`}>
-      <div className="photo">
-        {photos.length ? (
-          <img src={photos[photoIndex % photos.length]} alt={item.title} loading="lazy" />
-        ) : (
-          <div className="no-photo">Pas de photo</div>
-        )}
-        {photos.length > 1 && (
-          <button className="next-photo" onClick={() => setPhotoIndex((i) => i + 1)} aria-label="Photo suivante">
-            {(photoIndex % photos.length) + 1}/{photos.length} ›
-          </button>
-        )}
+    <form onSubmit={save} className="flex flex-col gap-3">
+      <Field label="Titre"><input className={inputClass} value={draft.title} onChange={set('title')} /></Field>
+      <Field label="Marque"><input className={inputClass} value={draft.brand} onChange={set('brand')} /></Field>
+      <div className="grid grid-cols-[2fr_1fr] gap-2">
+        <Field label="Prix"><input className={inputClass} inputMode="decimal" value={draft.price} onChange={set('price')} /></Field>
+        <Field label="Devise"><input className={inputClass} value={draft.currency} onChange={(e) => setDraft({ ...draft, currency: e.target.value.toUpperCase() })} /></Field>
       </div>
+      <Field label="Catégorie">
+        <input className={inputClass} list="categories" value={draft.category} onChange={set('category')} placeholder="Vêtements, Électronique…" />
+      </Field>
+      <Field label="Matière (vêtements)"><input className={inputClass} value={draft.material} onChange={set('material')} placeholder="100 % coton…" /></Field>
+      <Field label="Provenance"><input className={inputClass} value={draft.origin} onChange={set('origin')} placeholder="Portugal, Italie…" /></Field>
+      <Field label="Photos (une adresse d'image par ligne)">
+        <textarea rows={3} className={`${inputClass} h-auto py-2`} value={draft.photosText} onChange={set('photosText')} />
+      </Field>
+      <div className="flex gap-2">
+        <button type="submit" className="h-11 flex-1 rounded-xl bg-sky font-semibold text-ocean">Enregistrer</button>
+        <button type="button" onClick={onCancel} className="h-11 flex-1 rounded-xl border border-line text-ink">Annuler</button>
+      </div>
+    </form>
+  )
+}
 
-      {editing ? (
-        <div className="edit">
-          <label>Titre<input value={draft.title} onChange={(e) => setDraft({ ...draft, title: e.target.value })} /></label>
-          <div className="row">
-            <label>Prix<input inputMode="decimal" value={draft.price} onChange={(e) => setDraft({ ...draft, price: e.target.value })} /></label>
-            <label>Devise<input value={draft.currency} onChange={(e) => setDraft({ ...draft, currency: e.target.value.toUpperCase() })} /></label>
-          </div>
-          <label>Catégorie<input value={draft.category} onChange={(e) => setDraft({ ...draft, category: e.target.value })} placeholder="Vêtements, Électronique…" /></label>
-          <label>Photos (une URL par ligne)
-            <textarea rows={3} value={draft.photos.join('\n')} onChange={(e) => setDraft({ ...draft, photos: e.target.value.split('\n') })} />
-          </label>
-          <div className="actions">
-            <button onClick={save}>Enregistrer</button>
-            <button className="ghost" onClick={() => { setDraft(item); setEditing(false) }}>Annuler</button>
-          </div>
-        </div>
-      ) : (
-        <div className="info">
-          <a href={item.url} target="_blank" rel="noreferrer" className="title">{item.title}</a>
-          <div className="meta">
-            <span className="price">{formatPrice(item.price, item.currency)}</span>
-            {item.category && <span className="tag">{item.category}</span>}
-          </div>
-          <div className="site">{item.site}</div>
-          <div className="actions">
-            <button className="ghost" onClick={() => onUpdate({ ...item, bought: !item.bought })}>
-              {item.bought ? '↺ À acheter' : '✓ Acheté'}
+function Photos({ photos, title }) {
+  const [main, setMain] = useState(0)
+  if (!photos.length) {
+    return (
+      <div className="flex h-28 items-center justify-center rounded-xl bg-photo text-muted">
+        <ImageIcon className="size-10" />
+      </div>
+    )
+  }
+  const current = photos[Math.min(main, photos.length - 1)]
+  return (
+    <div className="flex flex-col gap-2">
+      <img src={current} alt={title} className="aspect-[4/3] w-full rounded-xl bg-photo object-contain" />
+      {photos.length > 1 && (
+        <div className="no-scrollbar flex gap-2 overflow-x-auto">
+          {photos.map((src, i) => (
+            <button
+              key={src + i}
+              onClick={() => setMain(i)}
+              aria-label={`Photo ${i + 1}`}
+              className={`size-14 shrink-0 overflow-hidden rounded-lg border-2 bg-photo ${src === current ? 'border-orange' : 'border-transparent'}`}
+            >
+              <img src={src} alt="" className="size-full object-cover" />
             </button>
-            <button className="ghost" onClick={() => { setDraft(item); setEditing(true) }}>Modifier</button>
-            <button className="danger" onClick={() => confirm('Supprimer cet article ?') && onDelete(item.id)}>Supprimer</button>
-          </div>
+          ))}
+        </div>
+      )}
+    </div>
+  )
+}
+
+function Spec({ label, value }) {
+  if (!value) return null
+  return (
+    <div className="flex gap-3 text-sm leading-snug">
+      <dt className="w-24 shrink-0 text-muted">{label}</dt>
+      <dd className="m-0 min-w-0 break-words text-ink">{value}</dd>
+    </div>
+  )
+}
+
+function ItemRow({ item, open, onToggle, onUpdate, onDelete }) {
+  const [editing, setEditing] = useState(false)
+  const thumb = item.photos[0]
+
+  return (
+    <li className={`overflow-hidden rounded-2xl border border-line bg-surface transition-opacity ${item.bought && !open ? 'opacity-55' : ''}`}>
+      <button
+        onClick={onToggle}
+        aria-expanded={open}
+        className="flex min-h-[72px] w-full items-center gap-3 px-3 py-2.5 text-left active:bg-photo/50"
+      >
+        <div className="flex size-13 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-photo text-sky">
+          {thumb ? <img src={thumb} alt="" className="size-full object-cover" /> : <ImageIcon className="size-6" />}
+        </div>
+        <div className="flex min-w-0 flex-1 flex-col">
+          {item.brand && <span className="truncate text-[11px] font-bold uppercase tracking-wider text-muted">{item.brand}</span>}
+          <span className={`truncate text-[15px] font-semibold text-ink ${item.bought ? 'line-through' : ''}`}>{item.title || item.site}</span>
+          <span className="text-[15px] font-bold text-orange">{formatPrice(item.price, item.currency)}</span>
+        </div>
+        <ChevronIcon className={`size-5 shrink-0 text-muted transition-transform duration-200 ${open ? 'rotate-180' : ''}`} />
+      </button>
+
+      {open && (
+        <div className="flex flex-col gap-3 px-3 pb-3.5">
+          {editing ? (
+            <EditForm
+              item={item}
+              onSave={(updated) => { onUpdate(updated); setEditing(false) }}
+              onCancel={() => setEditing(false)}
+            />
+          ) : (
+            <>
+              <Photos photos={item.photos} title={item.title} />
+              <dl className="m-0 flex flex-col gap-1.5 border-y border-line py-2.5">
+                <Spec label="Marque" value={item.brand} />
+                <Spec label="Catégorie" value={item.category} />
+                <Spec label="Matière" value={item.material} />
+                <Spec label="Provenance" value={item.origin} />
+                <Spec label="Site" value={item.site} />
+              </dl>
+              <div className="flex gap-2">
+                <button
+                  onClick={() => onUpdate({ ...item, bought: !item.bought })}
+                  className={`h-11 flex-1 rounded-xl border text-sm font-medium ${item.bought ? 'border-orange text-orange' : 'border-line text-ink'}`}
+                >
+                  {item.bought ? '↺ À acheter' : '✓ Acheté'}
+                </button>
+                <button onClick={() => setEditing(true)} className="h-11 flex-1 rounded-xl border border-line text-sm font-medium text-ink">
+                  Modifier
+                </button>
+                <a href={item.url} target="_blank" rel="noreferrer" className="flex h-11 flex-1 items-center justify-center rounded-xl bg-sky text-sm font-semibold text-ocean">
+                  Voir
+                </a>
+              </div>
+              <button
+                onClick={() => confirm('Supprimer cet article ?') && onDelete(item.id)}
+                className="h-10 self-center px-4 text-sm text-muted underline-offset-4 active:underline"
+              >
+                Supprimer
+              </button>
+            </>
+          )}
         </div>
       )}
     </li>
@@ -109,8 +259,16 @@ export default function App() {
   const [items, setItems] = useState(loadItems)
   const [url, setUrl] = useState('')
   const [loading, setLoading] = useState(false)
-  const [error, setError] = useState('')
+  const [message, setMessage] = useState('')
   const [filter, setFilter] = useState('Tous')
+  const [openId, setOpenId] = useState(null)
+  const [category, setCategory] = useState('')
+  const [newCategory, setNewCategory] = useState('')
+  const [sort, setSort] = useState(() => localStorage.getItem('wishlist.sort') || 'recent')
+
+  useEffect(() => {
+    localStorage.setItem('wishlist.sort', sort)
+  }, [sort])
 
   useEffect(() => {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(items))
@@ -118,12 +276,17 @@ export default function App() {
 
   const addItem = async (e) => {
     e.preventDefault()
-    setError('')
+    setMessage('')
     let clean
     try {
       clean = new URL(url.trim()).toString()
     } catch {
-      setError('Lien invalide. Collez une adresse complète (https://…).')
+      setMessage('Lien invalide : collez une adresse complète (https://…).')
+      return
+    }
+    const chosenCategory = (category === NEW_CATEGORY ? newCategory : category).trim()
+    if (!chosenCategory) {
+      setMessage('Choisissez une catégorie.')
       return
     }
     setLoading(true)
@@ -131,76 +294,145 @@ export default function App() {
     try {
       meta = await fetchMetadata(clean)
     } catch {
-      meta = { title: clean, image: '', price: '', currency: 'EUR', site: new URL(clean).hostname }
-      setError("Impossible de lire la page automatiquement : complétez l'article avec « Modifier ».")
+      meta = { site: new URL(clean).hostname.replace(/^www\./, '') }
+      setMessage('Page illisible automatiquement : complétez l’article avec « Modifier ».')
     }
-    setItems((prev) => [
-      {
-        id: crypto.randomUUID(),
-        url: clean,
-        title: meta.title,
-        price: meta.price,
-        currency: meta.currency,
-        site: meta.site,
-        photos: meta.image ? [meta.image] : [],
-        category: '',
-        bought: false,
-        addedAt: Date.now(),
-      },
-      ...prev,
-    ])
+    const item = { ...EMPTY_ITEM, ...meta, category: chosenCategory, id: crypto.randomUUID(), url: clean, addedAt: Date.now() }
+    setItems((prev) => [item, ...prev])
+    setOpenId(item.id)
     setUrl('')
+    setNewCategory('')
+    if (category === NEW_CATEGORY) setCategory(chosenCategory)
     setLoading(false)
   }
 
   const updateItem = (updated) => setItems((prev) => prev.map((i) => (i.id === updated.id ? updated : i)))
   const deleteItem = (id) => setItems((prev) => prev.filter((i) => i.id !== id))
 
-  const categories = ['Tous', ...new Set(items.map((i) => i.category).filter(Boolean))]
-  const shown = filter === 'Tous' ? items : items.filter((i) => i.category === filter)
-  const total = shown
-    .filter((i) => !i.bought)
-    .reduce((sum, i) => sum + (Number(String(i.price).replace(',', '.')) || 0), 0)
+  const categories = [...new Set(items.map((i) => i.category).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'fr'))
+  const allCategories = [...new Set([...DEFAULT_CATEGORIES, ...categories])]
+  const activeFilter = categories.includes(filter) ? filter : 'Tous'
+  const shown = (activeFilter === 'Tous' ? items : items.filter((i) => i.category === activeFilter)).slice().sort(SORTS[sort].compare)
+  const total = items.filter((i) => !i.bought).reduce((sum, i) => sum + toNumber(i.price), 0)
 
   return (
-    <main>
-      <header>
-        <h1>Wishlist</h1>
-        <p>Collez le lien d'un article pour l'ajouter à votre liste.</p>
+    <div className="mx-auto flex min-h-dvh max-w-xl flex-col bg-ocean font-sans text-ink">
+      <header className="flex flex-col gap-3.5 border-b border-line px-4 pb-3 pt-[max(1.25rem,env(safe-area-inset-top))]">
+        <div className="flex items-center justify-between">
+          <h1 className="m-0 flex items-center gap-2.5 text-3xl font-bold text-sky">
+            <img src={`${import.meta.env.BASE_URL}logo.svg`} alt="" className="size-10 rounded-xl" />
+            Wishlist
+          </h1>
+          <div className="text-right text-xs text-muted">
+            Reste à acheter
+            <div className="text-base font-bold text-orange">{formatPrice(total, 'EUR')}</div>
+          </div>
+        </div>
+
+        <form onSubmit={addItem} className="flex flex-col gap-2">
+          <label className="sr-only" htmlFor="url">Lien de l'article</label>
+          <input
+            id="url"
+            type="url"
+            inputMode="url"
+            placeholder="Coller un lien…"
+            value={url}
+            onChange={(e) => setUrl(e.target.value)}
+            required
+            className="h-12 min-w-0 rounded-xl border border-line bg-surface px-3.5 text-base text-ink placeholder:text-muted focus:border-sky focus:outline-none"
+          />
+          <div className="flex gap-2">
+            <label className="sr-only" htmlFor="category">Catégorie</label>
+            <select
+              id="category"
+              value={category}
+              onChange={(e) => setCategory(e.target.value)}
+              required
+              className={`h-12 min-w-0 flex-1 rounded-xl border border-line bg-surface px-3 text-base focus:border-sky focus:outline-none ${category ? 'text-ink' : 'text-muted'}`}
+            >
+              <option value="" disabled>Catégorie…</option>
+              {allCategories.map((c) => <option key={c} value={c}>{c}</option>)}
+              <option value={NEW_CATEGORY}>+ Nouvelle catégorie…</option>
+            </select>
+            {category === NEW_CATEGORY && (
+              <input
+                aria-label="Nom de la nouvelle catégorie"
+                placeholder="Nom"
+                value={newCategory}
+                onChange={(e) => setNewCategory(e.target.value)}
+                required
+                autoFocus
+                className="h-12 min-w-0 flex-1 rounded-xl border border-line bg-surface px-3 text-base text-ink placeholder:text-muted focus:border-sky focus:outline-none"
+              />
+            )}
+            <button
+              disabled={loading}
+              aria-label="Ajouter l'article"
+              className="flex size-12 shrink-0 items-center justify-center rounded-xl bg-orange text-ocean disabled:opacity-60"
+            >
+              {loading ? <span className="size-5 animate-spin rounded-full border-2 border-ocean border-t-transparent" /> : <PlusIcon className="size-6" />}
+            </button>
+          </div>
+        </form>
+        {message && <p className="m-0 text-sm text-orange">{message}</p>}
+
+        {items.length > 0 && (
+          <div className="flex flex-col gap-2.5">
+            <div className="no-scrollbar -mx-4 flex gap-2 overflow-x-auto px-4">
+              {['Tous', ...categories].map((c) => (
+                <button
+                  key={c}
+                  onClick={() => setFilter(c)}
+                  aria-pressed={c === activeFilter}
+                  className={`h-9 shrink-0 rounded-full border px-3.5 text-sm ${c === activeFilter ? 'border-sky bg-sky font-semibold text-ocean' : 'border-line bg-surface text-ink'}`}
+                >
+                  {c}
+                </button>
+              ))}
+            </div>
+            <div className="flex items-center justify-between gap-2 text-sm text-muted">
+              <span>{shown.length} article{shown.length > 1 ? 's' : ''}</span>
+              <label className="flex items-center gap-2">
+                Trier
+                <select
+                  value={sort}
+                  onChange={(e) => setSort(e.target.value)}
+                  className="h-9 rounded-lg border border-line bg-surface px-2 text-sm text-ink focus:border-sky focus:outline-none"
+                >
+                  {Object.entries(SORTS).map(([key, { label }]) => <option key={key} value={key}>{label}</option>)}
+                </select>
+              </label>
+            </div>
+          </div>
+        )}
       </header>
 
-      <form onSubmit={addItem} className="add">
-        <input
-          type="url"
-          placeholder="https://boutique.com/produit…"
-          value={url}
-          onChange={(e) => setUrl(e.target.value)}
-          required
-        />
-        <button disabled={loading}>{loading ? 'Ajout…' : 'Ajouter'}</button>
-      </form>
-      {error && <p className="error">{error}</p>}
+      <datalist id="categories">
+        {allCategories.map((c) => <option key={c} value={c} />)}
+      </datalist>
 
-      {items.length > 0 && (
-        <div className="toolbar">
-          <div className="filters">
-            {categories.map((c) => (
-              <button key={c} className={c === filter ? 'active' : 'ghost'} onClick={() => setFilter(c)}>{c}</button>
+      <main className="flex-1 px-3 pb-[max(1.5rem,env(safe-area-inset-bottom))] pt-3">
+        {shown.length === 0 ? (
+          <p className="mt-16 text-center text-muted">
+            Aucun article pour l'instant.
+            <br />
+            Collez le lien d'un produit ci-dessus.
+          </p>
+        ) : (
+          <ul className="m-0 flex list-none flex-col gap-2 p-0">
+            {shown.map((item) => (
+              <ItemRow
+                key={item.id}
+                item={item}
+                open={openId === item.id}
+                onToggle={() => setOpenId(openId === item.id ? null : item.id)}
+                onUpdate={updateItem}
+                onDelete={deleteItem}
+              />
             ))}
-          </div>
-          <div className="total">Reste à acheter : <strong>{formatPrice(total || '0', 'EUR')}</strong></div>
-        </div>
-      )}
-
-      {shown.length === 0 ? (
-        <p className="empty">Aucun article pour l'instant.</p>
-      ) : (
-        <ul className="grid">
-          {shown.map((item) => (
-            <ItemCard key={item.id} item={item} onUpdate={updateItem} onDelete={deleteItem} />
-          ))}
-        </ul>
-      )}
-    </main>
+          </ul>
+        )}
+      </main>
+    </div>
   )
 }
