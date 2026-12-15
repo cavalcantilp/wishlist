@@ -9,7 +9,11 @@ const SORTS = {
   recent: { label: 'Plus récents', compare: (a, b) => (b.addedAt ?? 0) - (a.addedAt ?? 0) },
   priceAsc: { label: 'Prix croissant', compare: (a, b) => comparePrice(a, b, 1) },
   priceDesc: { label: 'Prix décroissant', compare: (a, b) => comparePrice(a, b, -1) },
+  hearts: { label: 'Coups de cœur', compare: (a, b) => (b.hearts ?? 0) - (a.hearts ?? 0) || (b.addedAt ?? 0) - (a.addedAt ?? 0) },
 }
+
+const MAX_HEARTS = 3
+const FAVORITES = '__favorites__'
 
 // Les articles sans prix restent toujours en fin de liste.
 function comparePrice(a, b, direction) {
@@ -33,6 +37,7 @@ const EMPTY_ITEM = {
   site: '',
   photos: [],
   bought: false,
+  hearts: 0,
 }
 
 function loadItems() {
@@ -94,6 +99,41 @@ const Icon = ({ d, className = 'size-5', strokeWidth = 2 }) => (
 )
 const PlusIcon = (p) => <Icon {...p} strokeWidth={2.4} d={<path d="M12 5v14M5 12h14" />} />
 const ChevronIcon = (p) => <Icon {...p} d={<path d="m6 9 6 6 6-6" />} />
+// ring : contour de la couleur du fond, pour séparer les cœurs empilés.
+const HeartShape = ({ filled, ring, className }) => (
+  <svg viewBox="-1 -1 26 26" className={className} aria-hidden="true" fill={filled ? 'currentColor' : 'none'} stroke={ring ? 'var(--color-surface)' : 'currentColor'} strokeWidth={ring ? 2.5 : 2} strokeLinejoin="round">
+    <path d="M12 20.5s-7.5-4.6-9.3-9.2C1.4 8 3.4 4.5 7 4.5c2.1 0 3.6 1.2 5 3 1.4-1.8 2.9-3 5-3 3.6 0 5.6 3.5 4.3 6.8-1.8 4.6-9.3 9.2-9.3 9.2z" />
+  </svg>
+)
+
+// Cœurs empilés : un toucher ajoute un cœur (jusqu'à 3), puis revient à zéro.
+function Hearts({ count, onChange }) {
+  const label = count ? `Coup de cœur : ${count} sur ${MAX_HEARTS}` : 'Ajouter aux favoris'
+  return (
+    <button
+      onClick={() => onChange((count + 1) % (MAX_HEARTS + 1))}
+      aria-label={label}
+      title={label}
+      className="flex h-11 min-w-11 shrink-0 items-center justify-center rounded-xl px-1 active:scale-95"
+    >
+      {count === 0 ? (
+        <HeartShape className="size-6 text-muted" />
+      ) : (
+        <span className="flex items-center">
+          {Array.from({ length: count }, (_, i) => (
+            <HeartShape
+              key={i}
+              filled
+              ring
+              className={`size-7 text-orange ${i > 0 ? '-ml-3.5' : ''}`}
+            />
+          ))}
+        </span>
+      )}
+    </button>
+  )
+}
+
 const ImageIcon = (p) => (
   <Icon {...p} strokeWidth={1.6} d={<><rect x="3" y="4" width="18" height="16" rx="3" /><circle cx="9" cy="10" r="2" /><path d="m21 16-5-5-9 9" /></>} />
 )
@@ -193,10 +233,11 @@ function ItemRow({ item, open, onToggle, onUpdate, onDelete }) {
 
   return (
     <li className={`overflow-hidden rounded-2xl border border-line bg-surface transition-opacity ${item.bought && !open ? 'opacity-55' : ''}`}>
+      <div className="flex items-center pr-1">
       <button
         onClick={onToggle}
         aria-expanded={open}
-        className="flex min-h-[72px] w-full items-center gap-3 px-3 py-2.5 text-left active:bg-photo/50"
+        className="flex min-h-[72px] min-w-0 flex-1 items-center gap-3 py-2.5 pl-3 text-left active:bg-photo/50"
       >
         <div className="flex size-13 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-photo text-sky">
           {thumb ? <img src={thumb} alt="" className="size-full object-cover" /> : <ImageIcon className="size-6" />}
@@ -206,8 +247,12 @@ function ItemRow({ item, open, onToggle, onUpdate, onDelete }) {
           <span className={`truncate text-[15px] font-semibold text-ink ${item.bought ? 'line-through' : ''}`}>{item.title || item.site}</span>
           <span className="text-[15px] font-bold text-orange">{formatPrice(item.price, item.currency)}</span>
         </div>
-        <ChevronIcon className={`size-5 shrink-0 text-muted transition-transform duration-200 ${open ? 'rotate-180' : ''}`} />
       </button>
+      <Hearts count={item.hearts ?? 0} onChange={(hearts) => onUpdate({ ...item, hearts })} />
+      <button onClick={onToggle} aria-label={open ? 'Replier' : 'Déplier'} className="flex size-11 shrink-0 items-center justify-center">
+        <ChevronIcon className={`size-5 text-muted transition-transform duration-200 ${open ? 'rotate-180' : ''}`} />
+      </button>
+      </div>
 
       {open && (
         <div className="flex flex-col gap-3 px-3 pb-3.5">
@@ -311,8 +356,10 @@ export default function App() {
 
   const categories = [...new Set(items.map((i) => i.category).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'fr'))
   const allCategories = [...new Set([...DEFAULT_CATEGORIES, ...categories])]
-  const activeFilter = categories.includes(filter) ? filter : 'Tous'
-  const shown = (activeFilter === 'Tous' ? items : items.filter((i) => i.category === activeFilter)).slice().sort(SORTS[sort].compare)
+  const hasFavorites = items.some((i) => i.hearts > 0)
+  const activeFilter = categories.includes(filter) || (filter === FAVORITES && hasFavorites) ? filter : 'Tous'
+  const matches = (i) => activeFilter === 'Tous' || (activeFilter === FAVORITES ? i.hearts > 0 : i.category === activeFilter)
+  const shown = items.filter(matches).slice().sort(SORTS[sort].compare)
   const total = items.filter((i) => !i.bought).reduce((sum, i) => sum + toNumber(i.price), 0)
 
   return (
@@ -379,14 +426,21 @@ export default function App() {
         {items.length > 0 && (
           <div className="flex flex-col gap-2.5">
             <div className="no-scrollbar -mx-4 flex gap-2 overflow-x-auto px-4">
-              {['Tous', ...categories].map((c) => (
+              {['Tous', ...(hasFavorites ? [FAVORITES] : []), ...categories].map((c) => (
                 <button
                   key={c}
                   onClick={() => setFilter(c)}
                   aria-pressed={c === activeFilter}
-                  className={`h-9 shrink-0 rounded-full border px-3.5 text-sm ${c === activeFilter ? 'border-sky bg-sky font-semibold text-ocean' : 'border-line bg-surface text-ink'}`}
+                  className={`flex h-9 shrink-0 items-center gap-1.5 rounded-full border px-3.5 text-sm ${c === activeFilter ? 'border-sky bg-sky font-semibold text-ocean' : 'border-line bg-surface text-ink'}`}
                 >
-                  {c}
+                  {c === FAVORITES ? (
+                    <>
+                      <HeartShape filled className={`size-4 ${c === activeFilter ? 'text-ocean' : 'text-orange'}`} />
+                      Favoris
+                    </>
+                  ) : (
+                    c
+                  )}
                 </button>
               ))}
             </div>
