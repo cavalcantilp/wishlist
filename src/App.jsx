@@ -185,7 +185,6 @@ function Photos({ photos, title }) {
           ))}
         </div>
       )}
-    {accountOpen && <AccountPanel onClose={() => setAccountOpen(false)} />}
     </div>
   )
 }
