@@ -1,19 +1,19 @@
 @import "tailwindcss";
 
-/* Thème « Océan & orange » */
+/* Identité visuelle Wishlist : nuit indigo et or */
 @theme {
-  --font-sans: "DM Sans", system-ui, sans-serif;
-  --color-ocean: #082233;
-  --color-surface: #0f3147;
-  --color-photo: #16405a;
-  --color-line: #1e4c68;
-  --color-ink: #eef8fd;
-  --color-muted: #9fc2d4;
-  --color-sky: #5bc8f5;
-  --color-orange: #ff8a3d;
+  --font-sans: "Plus Jakarta Sans", system-ui, sans-serif;
+  --color-night: #120b2a;
+  --color-surface: #1c1540;
+  --color-photo: #271f52;
+  --color-line: #31295f;
+  --color-ink: #ffffff;
+  --color-muted: #b7b0d9;
+  --color-gold: #f4b33d;
+  --color-spark: #ffd36b;
 }
 
-html { background: var(--color-ocean); color-scheme: dark; }
+html { background: var(--color-night); color-scheme: dark; }
 body { margin: 0; -webkit-tap-highlight-color: transparent; }
 .no-scrollbar { scrollbar-width: none; }
 .no-scrollbar::-webkit-scrollbar { display: none; }
