@@ -276,6 +276,24 @@ function EditForm({ item, onSave, onCancel }) {
   )
 }
 
+/**
+ * Photo d'un site marchand. Beaucoup de sites refusent d'afficher leurs images ailleurs que chez eux :
+ * on les demande sans indiquer d'où vient la demande, puis, en cas de refus, via un relais d'images
+ * (wsrv.nl, qui sert aussi une version allégée). `onBroken` n'est appelé que si les deux échouent.
+ */
+function ProductImage({ src, width = 800, onBroken, ...props }) {
+  const [viaRelay, setViaRelay] = useState(false)
+  const relay = `https://wsrv.nl/?url=${encodeURIComponent(src)}&w=${width}&we&output=webp`
+  return (
+    <img
+      src={viaRelay ? relay : src}
+      referrerPolicy="no-referrer"
+      onError={() => (viaRelay ? onBroken?.() : setViaRelay(true))}
+      {...props}
+    />
+  )
+}
+
 const StarIcon = ({ className }) => (
   <svg viewBox="0 0 24 24" className={className} fill="currentColor" aria-hidden="true">
     <path d="M12 0c.6 6.2 5.8 11.4 12 12-6.2.6-11.4 5.8-12 12-.6-6.2-5.8-11.4-12-12C6.2 11.4 11.4 6.2 12 0z" />
@@ -290,15 +308,16 @@ function Photos({ photos: all, cover, title, onChooseCover }) {
   const markBroken = (src) => setBroken((list) => (list.includes(src) ? list : [...list, src]))
   if (!photos.length) {
     return (
-      <div className="flex h-28 items-center justify-center rounded-xl bg-photo text-muted">
+      <div className="flex h-28 flex-col items-center justify-center gap-1 rounded-xl bg-photo text-muted">
         <ImageIcon className="size-10" />
+        {broken.length > 0 && <span className="text-xs">Le site empêche d'afficher ses photos.</span>}
       </div>
     )
   }
   const current = photos.includes(cover) ? cover : photos[0]
   return (
     <div className="flex flex-col gap-2">
-      <img src={current} alt={title} onError={() => markBroken(current)} className="aspect-[4/3] w-full rounded-xl bg-photo object-contain" />
+      <ProductImage key={current} src={current} alt={title} onBroken={() => markBroken(current)} className="aspect-[4/3] w-full rounded-xl bg-photo object-contain" />
       {photos.length > 1 && (
         <>
           <div className="no-scrollbar flex gap-2 overflow-x-auto">
@@ -310,7 +329,7 @@ function Photos({ photos: all, cover, title, onChooseCover }) {
                 aria-pressed={src === current}
                 className={`relative size-16 shrink-0 overflow-hidden rounded-lg border-2 bg-photo ${src === current ? 'border-gold' : 'border-transparent'}`}
               >
-                <img src={src} alt="" onError={() => markBroken(src)} className="pointer-events-none size-full object-cover" />
+                <ProductImage src={src} width={200} alt="" onBroken={() => markBroken(src)} className="pointer-events-none size-full object-cover" />
                 {src === current && (
                   <span className="absolute top-1 right-1 flex size-5 items-center justify-center rounded-full bg-night/80">
                     <StarIcon className="size-3 text-gold" />
@@ -321,6 +340,11 @@ function Photos({ photos: all, cover, title, onChooseCover }) {
           </div>
           <p className="m-0 text-xs text-muted">Touchez une photo pour l'afficher dans la liste.</p>
         </>
+      )}
+      {broken.length > 0 && (
+        <p className="m-0 text-xs text-muted">
+          {broken.length} photo{broken.length > 1 ? 's' : ''} du site impossible{broken.length > 1 ? 's' : ''} à afficher.
+        </p>
       )}
       {photos.length === 1 && (
         <p className="m-0 text-xs text-muted">Une seule photo trouvée : « Relire la page » pour en chercher d'autres.</p>
@@ -385,7 +409,7 @@ function ItemRow({ item, open, onToggle, onUpdate, onDelete, drag }) {
       >
         <div className="flex size-13 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-photo text-muted">
           {thumb ? (
-            <img src={thumb} alt="" onError={() => setBrokenThumbs((list) => [...list, thumb])} className="size-full object-cover" />
+            <ProductImage key={thumb} src={thumb} width={200} alt="" onBroken={() => setBrokenThumbs((list) => [...list, thumb])} className="size-full object-cover" />
           ) : (
             <ImageIcon className="size-6" />
           )}
