@@ -7,6 +7,7 @@ import { EMPTY_ITEM, useData } from './state/DataContext'
 import { DEFAULT_CATEGORIES, guessCategory, subcategoriesOf } from './lib/categories'
 import { imageList, isImageUrl } from './lib/images'
 import { productImages } from './lib/pageImages'
+import { supabase } from './lib/supabase'
 import { useSync } from './state/SyncContext'
 
 const NEW_CATEGORY = '__new__'
@@ -103,25 +104,74 @@ function readPage(html) {
   // Sans mise en page, textContent colle les lignes (« EuropeTaille ») : on remet un retour à la ligne après chaque bloc.
   for (const el of doc.querySelectorAll('br, p, li, div, dt, dd, tr, h1, h2, h3, h4, h5, h6')) el.append('\n')
   const clean = (text) => text.replace(/[^\S\n]+/g, ' ').replace(/\s*\n\s*/g, '\n').trim()
+  const meta = (...names) =>
+    names.map((n) => doc.querySelector(`meta[property="${n}"], meta[name="${n}"], meta[itemprop="${n}"]`)?.getAttribute('content')).find(Boolean) || ''
   return {
+    title: meta('og:title', 'twitter:title') || doc.title.trim(),
+    description: meta('og:description', 'description', 'twitter:description'),
+    publisher: meta('og:site_name', 'application-name'),
+    price: meta('product:price:amount', 'og:price:amount', 'price'),
+    currency: meta('product:price:currency', 'og:price:currency', 'priceCurrency'),
+    brand: meta('product:brand', 'og:brand', 'brand'),
     ldjson,
     ogimages: all('meta[property="og:image"], meta[name="twitter:image"]', (el) => el.getAttribute('content')),
     details: all(DESCRIPTION_SELECTOR, (el) => clean(el.textContent)).slice(0, 3),
   }
 }
 
-async function fetchMetadata(url) {
-  let d
-  // Du plus complet au plus simple : si un niveau est refusé ou trop lent, on passe au suivant.
+/** Code de la page lu par notre propre fonction Supabase (« wishlist-page »). */
+async function fetchOwnPage(url) {
+  const { data, error } = await supabase.functions.invoke('wishlist-page', { body: { url } })
+  if (error || !data?.html) throw error ?? new Error(data?.error || 'Page vide')
+  return data.html
+}
+
+/** Lecture par Microlink, du plus complet au plus simple : si un niveau est refusé ou trop lent, on passe au suivant. */
+async function fetchMicrolink(url) {
   for (const mode of ['full', 'extended', 'basic']) {
     try {
-      d = await callMicrolink(url, mode)
-      break
+      return await callMicrolink(url, mode)
     } catch (error) {
       if (mode === 'basic') throw error
     }
   }
-  if (d.html) Object.assign(d, readPage(d.html))
+}
+
+async function fetchMetadata(url) {
+  // 1. Notre lecteur (rapide, fiable) ; 2. Microlink en complément si la page n'a pas tout livré
+  //    (site qui nous bloque, ou page construite par JavaScript que seul un vrai navigateur affiche).
+  let own = null
+  try {
+    const html = await fetchOwnPage(url)
+    own = summarize({ html, ...readPage(html) }, url)
+  } catch {
+    // on passe à Microlink
+  }
+  if (own && own.title && own.price && own.photos.length >= 2) return own
+  try {
+    const other = summarize(await fetchMicrolink(url), url)
+    return own ? combine(own, other) : other
+  } catch (error) {
+    if (own) return own
+    throw error
+  }
+}
+
+/** Réunit deux lectures : la première garde la priorité, la seconde comble les trous et ajoute ses photos. */
+function combine(first, second) {
+  const result = { ...first }
+  for (const [key, value] of Object.entries(second)) if (!result[key] && value) result[key] = value
+  if (!first.price && second.price) result.currency = second.currency
+  result.photos = imageList(first.photos, second.photos)
+  result.clues = { ...second.clues, ...Object.fromEntries(Object.entries(first.clues).filter(([, v]) => v)) }
+  return result
+}
+
+function summarize(d, url) {
+  if (d.html && !d.ldjson) {
+    // Code complet renvoyé par Microlink : ce qu'il n'a pas trouvé lui-même est lu dans la page.
+    for (const [key, value] of Object.entries(readPage(d.html))) if (d[key] == null || d[key] === '') d[key] = value
+  }
   const product = readProductData(d.ldjson, url)
   const texts = [asList(d.details).join(' '), d.description ?? ''].filter(Boolean)
   const fromText = (read) => texts.map(read).find(Boolean) || ''
