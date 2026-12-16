@@ -14,6 +14,7 @@ export const EMPTY_ITEM = {
   site: '',
   photos: [],
   cover: '',
+  crop: null,
   bought: false,
   hearts: 0,
   note: '',

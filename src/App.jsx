@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Brand } from './components/Brand'
+import { CropEditor } from './components/CropEditor'
+import { CroppedImage, ProductImage } from './components/ProductImage'
 import { readMaterial, readOrigin } from './lib/pageText'
 import { readProductData } from './lib/productData'
 import { useAuth } from './state/AuthContext'
@@ -260,6 +262,7 @@ const GripIcon = ({ className }) => (
     {[6, 12, 18].map((y) => [9, 15].map((x) => <circle key={`${x}-${y}`} cx={x} cy={y} r="1.5" />))}
   </svg>
 )
+const CropIcon = (p) => <Icon {...p} d={<path d="M6 2v14a2 2 0 0 0 2 2h14M2 6h14a2 2 0 0 1 2 2v14" />} />
 const UserIcon = (p) => <Icon {...p} d={<><circle cx="12" cy="8" r="4" /><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6" /></>} />
 
 const ImageIcon = (p) => (
@@ -326,24 +329,6 @@ function EditForm({ item, onSave, onCancel }) {
   )
 }
 
-/**
- * Photo d'un site marchand. Beaucoup de sites refusent d'afficher leurs images ailleurs que chez eux :
- * on les demande sans indiquer d'où vient la demande, puis, en cas de refus, via un relais d'images
- * (wsrv.nl, qui sert aussi une version allégée). `onBroken` n'est appelé que si les deux échouent.
- */
-function ProductImage({ src, width = 800, onBroken, ...props }) {
-  const [viaRelay, setViaRelay] = useState(false)
-  const relay = `https://wsrv.nl/?url=${encodeURIComponent(src)}&w=${width}&we&output=webp`
-  return (
-    <img
-      src={viaRelay ? relay : src}
-      referrerPolicy="no-referrer"
-      onError={() => (viaRelay ? onBroken?.() : setViaRelay(true))}
-      {...props}
-    />
-  )
-}
-
 const StarIcon = ({ className }) => (
   <svg viewBox="0 0 24 24" className={className} fill="currentColor" aria-hidden="true">
     <path d="M12 0c.6 6.2 5.8 11.4 12 12-6.2.6-11.4 5.8-12 12-.6-6.2-5.8-11.4-12-12C6.2 11.4 11.4 6.2 12 0z" />
@@ -351,7 +336,7 @@ const StarIcon = ({ className }) => (
 )
 
 /** Grande photo + vignettes ; toucher une vignette la choisit comme photo affichée dans la liste. */
-function Photos({ photos: all, cover, title, onChooseCover }) {
+function Photos({ photos: all, cover, title, onChooseCover, onCrop }) {
   // Les images qui ne se chargent pas (lien mort, site qui les bloque) sont retirées du choix.
   const [broken, setBroken] = useState([])
   const photos = all.filter((src) => !broken.includes(src))
@@ -391,6 +376,10 @@ function Photos({ photos: all, cover, title, onChooseCover }) {
           <p className="m-0 text-xs text-muted">Touchez une photo pour l'afficher dans la liste.</p>
         </>
       )}
+      <button onClick={() => onCrop(current)} className="flex h-10 items-center justify-center gap-2 self-start rounded-xl border border-line px-3.5 text-sm text-ink">
+        <CropIcon className="size-4" />
+        Recadrer la miniature
+      </button>
       {broken.length > 0 && (
         <p className="m-0 text-xs text-muted">
           {broken.length} photo{broken.length > 1 ? 's' : ''} du site impossible{broken.length > 1 ? 's' : ''} à afficher.
@@ -415,6 +404,7 @@ function Spec({ label, value }) {
 
 function ItemRow({ item, open, onToggle, onUpdate, onDelete, drag }) {
   const [editing, setEditing] = useState(false)
+  const [cropping, setCropping] = useState(null)
   const [refreshing, setRefreshing] = useState(false)
   const [refreshMessage, setRefreshMessage] = useState('')
   // Vignette : la photo choisie, sinon la première qui se charge.
@@ -457,9 +447,9 @@ function ItemRow({ item, open, onToggle, onUpdate, onDelete, drag }) {
         aria-expanded={open}
         className={`flex min-h-[76px] min-w-0 flex-1 items-center gap-3.5 py-3 text-left active:bg-photo/50 ${drag ? 'pl-0' : 'pl-3.5'}`}
       >
-        <div className="flex size-13 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-photo text-muted">
+        <div className="relative flex size-13 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-photo text-muted">
           {thumb ? (
-            <ProductImage key={thumb} src={thumb} width={200} alt="" onBroken={() => setBrokenThumbs((list) => [...list, thumb])} className="size-full object-cover" />
+            <CroppedImage key={thumb} src={thumb} crop={item.crop} width={200} alt="" onBroken={() => setBrokenThumbs((list) => [...list, thumb])} />
           ) : (
             <ImageIcon className="size-6" />
           )}
@@ -486,7 +476,25 @@ function ItemRow({ item, open, onToggle, onUpdate, onDelete, drag }) {
             />
           ) : (
             <>
-              <Photos photos={item.photos} cover={item.cover} title={item.title} onChooseCover={(cover) => onUpdate({ ...item, cover })} />
+              <Photos
+                photos={item.photos}
+                cover={item.cover}
+                title={item.title}
+                onChooseCover={(cover) => onUpdate({ ...item, cover })}
+                onCrop={(src) => setCropping(src)}
+              />
+              {cropping && (
+                <CropEditor
+                  src={cropping}
+                  crop={item.crop}
+                  onCancel={() => setCropping(null)}
+                  onSave={(crop) => {
+                    // Recadrer une photo en fait aussi la miniature de la liste.
+                    onUpdate({ ...item, cover: crop.src, crop })
+                    setCropping(null)
+                  }}
+                />
+              )}
               {item.note && <p className="m-0 font-serif text-sm italic leading-relaxed text-ink/90">« {item.note} »</p>}
               <dl className="m-0 flex flex-col gap-1.5 border-y border-line py-2.5">
                 <Spec label="Marque" value={item.brand} />
