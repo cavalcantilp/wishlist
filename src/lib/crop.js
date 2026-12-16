@@ -33,10 +33,16 @@ export function pan(crop, dx, dy, frame, ratio) {
   return clampCrop({ ...crop, cx: crop.cx - dx / (frame * w), cy: crop.cy - dy / (frame * h) }, ratio)
 }
 
-/** Style CSS (en %) de l'image dans un cadre `position: relative; overflow: hidden`. */
-export function cropStyle(crop, ratio) {
+/** Place de la photo dans le cadre, en fractions de la taille du cadre. */
+export function cropRect(crop, ratio) {
   const { zoom, cx, cy } = clampCrop(crop, ratio)
   const { w, h } = size(zoom, ratio)
+  return { left: 0.5 - cx * w, top: 0.5 - cy * h, width: w, height: h }
+}
+
+/** Style CSS (en %) de l'image dans un cadre `position: relative; overflow: hidden`. */
+export function cropStyle(crop, ratio) {
+  const { left, top, width, height } = cropRect(crop, ratio)
   const pct = (n) => `${+(n * 100).toFixed(3)}%`
-  return { position: 'absolute', width: pct(w), height: pct(h), left: pct(0.5 - cx * w), top: pct(0.5 - cy * h), maxWidth: 'none' }
+  return { position: 'absolute', width: pct(width), height: pct(height), left: pct(left), top: pct(top), maxWidth: 'none' }
 }

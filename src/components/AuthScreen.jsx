@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { LanguagePicker, useLanguage } from '../i18n'
 import { getRememberMe } from '../lib/supabase'
 import { useAuth } from '../state/AuthContext'
 import { Brand } from './Brand'
@@ -17,6 +18,7 @@ const GoogleIcon = () => (
 
 export function AuthScreen() {
   const { signIn, signUp, signInWithGoogle } = useAuth()
+  const { t } = useLanguage()
   const [mode, setMode] = useState('signIn')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
@@ -32,7 +34,7 @@ export function AuthScreen() {
     setInfo(null)
     const message = await (mode === 'signIn' ? signIn : signUp)(email.trim(), password, remember)
     if (message) setError(message)
-    else if (mode === 'signUp') setInfo('Compte créé. Si un e-mail de confirmation vous est envoyé, ouvrez-le puis connectez-vous.')
+    else if (mode === 'signUp') setInfo(t('accountCreated'))
     setBusy(false)
   }
 
@@ -50,7 +52,7 @@ export function AuthScreen() {
     <div className="mx-auto flex min-h-dvh max-w-sm flex-col justify-center gap-6 px-6 py-10 font-sans text-ink">
       <div className="flex flex-col items-center gap-3 text-center">
         <Brand size="lg" />
-        <p className="m-0 font-serif text-sm italic text-muted">« Chaque envie à sa place, sur tous vos appareils. »</p>
+        <p className="m-0 font-serif text-sm italic text-muted">{t('tagline')}</p>
       </div>
 
       <button
@@ -60,22 +62,22 @@ export function AuthScreen() {
         className="flex h-12 items-center justify-center gap-3 rounded-xl bg-ink font-medium text-night disabled:opacity-60"
       >
         <GoogleIcon />
-        Continuer avec Google
+        {t('continueGoogle')}
       </button>
 
       <div className="flex items-center gap-3 text-xs text-muted">
         <span className="h-px flex-1 bg-line" />
-        ou par e-mail
+        {t('orByEmail')}
         <span className="h-px flex-1 bg-line" />
       </div>
 
       <form onSubmit={(e) => void submit(e)} className="flex flex-col gap-3">
         <label className="flex flex-col gap-1 text-xs text-muted">
-          E-mail
+          {t('email')}
           <input type="email" autoComplete="email" required value={email} onChange={(e) => setEmail(e.target.value)} className={inputClass} />
         </label>
         <label className="flex flex-col gap-1 text-xs text-muted">
-          Mot de passe
+          {t('password')}
           <input
             type="password"
             autoComplete={mode === 'signIn' ? 'current-password' : 'new-password'}
@@ -88,12 +90,12 @@ export function AuthScreen() {
         </label>
         <label className="flex min-h-11 items-center gap-3 text-sm text-ink">
           <input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} className="size-5 accent-gold" />
-          Rester connecté
+          {t('stayConnected')}
         </label>
         {error && <p className="m-0 text-sm text-gold">{error}</p>}
         {info && <p className="m-0 text-sm text-muted">{info}</p>}
         <button type="submit" disabled={busy} className="h-12 rounded-xl bg-gold font-semibold text-night disabled:opacity-60">
-          {busy ? 'Un instant…' : mode === 'signIn' ? 'Se connecter' : 'Créer mon compte'}
+          {busy ? t('oneMoment') : mode === 'signIn' ? t('signIn') : t('createAccount')}
         </button>
       </form>
 
@@ -106,8 +108,10 @@ export function AuthScreen() {
         }}
         className="h-11 text-sm text-muted underline underline-offset-4"
       >
-        {mode === 'signIn' ? 'Pas encore de compte ? Créer un compte' : 'Déjà un compte ? Se connecter'}
+        {mode === 'signIn' ? t('toSignUp') : t('toSignIn')}
       </button>
+
+      <LanguagePicker className="justify-center" />
     </div>
   )
 }

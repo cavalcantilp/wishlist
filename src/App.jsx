@@ -13,7 +13,10 @@ import { supabase } from './lib/supabase'
 import { useSync } from './state/SyncContext'
 import { useSocial } from './state/SocialContext'
 import { Avatar } from './components/social/Avatar'
+import { AvatarPicker } from './components/social/AvatarPicker'
 import { FriendsScreen } from './components/social/FriendsScreen'
+import { BellIcon, NotificationsPanel, PushSettings } from './components/social/Notifications'
+import { LanguagePicker, currentLocale, useLanguage } from './i18n'
 import { FriendWishlist } from './components/social/FriendWishlist'
 import { ProfileForm } from './components/social/ProfileSetup'
 import {
@@ -38,6 +41,7 @@ import {
 } from './components/shared'
 
 const NEW_CATEGORY = '__new__'
+const ALL = '__all__'
 
 const ListIcon = (p) => <Icon {...p} d={<><path d="M9 6h11M9 12h11M9 18h11" /><circle cx="4.5" cy="6" r="1" /><circle cx="4.5" cy="12" r="1" /><circle cx="4.5" cy="18" r="1" /></>} />
 const FriendsIcon = (p) => (
@@ -224,7 +228,8 @@ function mergeFetched(item, fetched) {
 // Coup de cœur de 0 à 3 : un seul cœur doré, le niveau en chiffre à côté.
 // Un toucher augmente le niveau, puis revient à zéro après 3.
 function Hearts({ count, onChange }) {
-  const label = count ? `Coup de cœur : ${count} sur ${MAX_HEARTS}` : 'Ajouter aux favoris'
+  const { t } = useLanguage()
+  const label = count ? t('heartsLabel', count) : t('addFavorite')
   return (
     <button
       onClick={() => onChange((count + 1) % (MAX_HEARTS + 1))}
@@ -253,6 +258,7 @@ const inputClass =
   'h-11 w-full min-w-0 rounded-xl border border-line bg-night px-3 text-base text-ink placeholder:text-muted/70 focus:border-gold focus:outline-none'
 
 function EditForm({ item, onSave, onCancel }) {
+  const { t, tc } = useLanguage()
   const [draft, setDraft] = useState({ ...item, photosText: item.photos.join('\n') })
   const set = (key) => (e) => setDraft({ ...draft, [key]: e.target.value })
 
@@ -264,41 +270,42 @@ function EditForm({ item, onSave, onCancel }) {
 
   return (
     <form onSubmit={save} className="flex flex-col gap-3">
-      <Field label="Titre"><input className={inputClass} value={draft.title} onChange={set('title')} /></Field>
-      <Field label="Lien de l'article"><input type="url" inputMode="url" className={inputClass} value={draft.url} onChange={set('url')} /></Field>
-      <Field label="Marque"><input className={inputClass} value={draft.brand} onChange={set('brand')} /></Field>
+      <Field label={t('title')}><input className={inputClass} value={draft.title} onChange={set('title')} /></Field>
+      <Field label={t('itemLink')}><input type="url" inputMode="url" className={inputClass} value={draft.url} onChange={set('url')} /></Field>
+      <Field label={t('brand')}><input className={inputClass} value={draft.brand} onChange={set('brand')} /></Field>
       <div className="grid grid-cols-[2fr_1fr] gap-2">
-        <Field label="Prix"><input className={inputClass} inputMode="decimal" value={draft.price} onChange={set('price')} /></Field>
-        <Field label="Devise"><input className={inputClass} value={draft.currency} onChange={(e) => setDraft({ ...draft, currency: e.target.value.toUpperCase() })} /></Field>
+        <Field label={t('price')}><input className={inputClass} inputMode="decimal" value={draft.price} onChange={set('price')} /></Field>
+        <Field label={t('currency')}><input className={inputClass} value={draft.currency} onChange={(e) => setDraft({ ...draft, currency: e.target.value.toUpperCase() })} /></Field>
       </div>
       <div className="grid grid-cols-2 gap-2">
-        <Field label="Catégorie">
-          <input className={inputClass} list="categories" value={draft.category} onChange={set('category')} placeholder="Vêtements…" />
+        <Field label={t('category')}>
+          <input className={inputClass} list="categories" value={draft.category} onChange={set('category')} placeholder={t('categoryExample')} />
         </Field>
-        <Field label="Sous-catégorie">
-          <input className={inputClass} list="edit-subcategories" value={draft.subcategory ?? ''} onChange={set('subcategory')} placeholder="Pantalon…" />
+        <Field label={t('subcategory')}>
+          <input className={inputClass} list="edit-subcategories" value={draft.subcategory ?? ''} onChange={set('subcategory')} placeholder={t('subcategoryExample')} />
           <datalist id="edit-subcategories">
-            {subcategoriesOf(draft.category).map((s) => <option key={s} value={s} />)}
+            {subcategoriesOf(draft.category).map((s) => <option key={s} value={s} label={tc(s)} />)}
           </datalist>
         </Field>
       </div>
-      <Field label="Matière (vêtements)"><input className={inputClass} value={draft.material} onChange={set('material')} placeholder="100 % coton…" /></Field>
-      <Field label="Provenance"><input className={inputClass} value={draft.origin} onChange={set('origin')} placeholder="Portugal, Italie…" /></Field>
-      <Field label="Note personnelle">
-        <textarea rows={2} className={`${inputClass} h-auto py-2`} value={draft.note} onChange={set('note')} placeholder="Taille, couleur, occasion…" />
+      <Field label={t('materialClothes')}><input className={inputClass} value={draft.material} onChange={set('material')} placeholder={t('materialExample')} /></Field>
+      <Field label={t('origin')}><input className={inputClass} value={draft.origin} onChange={set('origin')} placeholder={t('originExample')} /></Field>
+      <Field label={t('personalNote')}>
+        <textarea rows={2} className={`${inputClass} h-auto py-2`} value={draft.note} onChange={set('note')} placeholder={t('noteExample')} />
       </Field>
-      <Field label="Photos (une adresse d'image par ligne)">
+      <Field label={t('photosField')}>
         <textarea rows={3} className={`${inputClass} h-auto py-2`} value={draft.photosText} onChange={set('photosText')} />
       </Field>
       <div className="flex gap-2">
-        <button type="submit" className="h-11 flex-1 rounded-xl bg-gold font-semibold text-night">Enregistrer</button>
-        <button type="button" onClick={onCancel} className="h-11 flex-1 rounded-xl border border-line text-ink">Annuler</button>
+        <button type="submit" className="h-11 flex-1 rounded-xl bg-gold font-semibold text-night">{t('save')}</button>
+        <button type="button" onClick={onCancel} className="h-11 flex-1 rounded-xl border border-line text-ink">{t('cancel')}</button>
       </div>
     </form>
   )
 }
 
 function ItemRow({ item, open, onToggle, onUpdate, onDelete, drag, likers = [], hiddenFromFriends = false, categoryHidden = false }) {
+  const { t, tc } = useLanguage()
   const [editing, setEditing] = useState(false)
   const [cropping, setCropping] = useState(null)
   const [refreshing, setRefreshing] = useState(false)
@@ -314,9 +321,9 @@ function ItemRow({ item, open, onToggle, onUpdate, onDelete, drag, likers = [], 
       const merged = mergeFetched(item, await fetchMetadata(item.url))
       const added = merged.photos.filter((src) => !item.photos.includes(src)).length
       onUpdate(merged)
-      setRefreshMessage(added > 0 ? `${added} photo${added > 1 ? 's' : ''} ajoutée${added > 1 ? 's' : ''}.` : 'Page relue : rien de nouveau.')
+      setRefreshMessage(added > 0 ? t('photosAdded', added) : t('nothingNew'))
     } catch {
-      setRefreshMessage('Page illisible pour le moment.')
+      setRefreshMessage(t('pageUnreadable'))
     }
     setRefreshing(false)
   }
@@ -332,7 +339,7 @@ function ItemRow({ item, open, onToggle, onUpdate, onDelete, drag, likers = [], 
         <span
           {...drag.handle}
           role="button"
-          aria-label="Déplacer l'article (glisser)"
+          aria-label={t('moveItem')}
           className="flex h-[76px] w-8 shrink-0 cursor-grab touch-none items-center justify-center self-start text-muted active:text-gold"
         >
           <GripIcon className="size-5" />
@@ -356,7 +363,7 @@ function ItemRow({ item, open, onToggle, onUpdate, onDelete, drag, likers = [], 
           <span className="flex items-center gap-2 text-sm font-medium text-muted">
             {formatPrice(item.price, item.currency)}
             {likers.length > 0 && (
-              <span className="flex items-center gap-0.5 text-gold" title={`Aimé par ${likersText(likers)}`}>
+              <span className="flex items-center gap-0.5 text-gold" title={t('likedBy', likersText(likers))}>
                 <ThumbIcon filled className="size-3.5" />
                 <span className="text-xs">{likers.length}</span>
               </span>
@@ -366,7 +373,7 @@ function ItemRow({ item, open, onToggle, onUpdate, onDelete, drag, likers = [], 
         </div>
       </button>
       <Hearts count={item.hearts ?? 0} onChange={(hearts) => onUpdate({ ...item, hearts })} />
-      <button onClick={onToggle} aria-label={open ? 'Replier' : 'Déplier'} className="flex size-11 shrink-0 items-center justify-center">
+      <button onClick={onToggle} aria-label={open ? t('collapse') : t('expand')} className="flex size-11 shrink-0 items-center justify-center">
         <ChevronIcon className={`size-5 text-muted transition-transform duration-200 ${open ? 'rotate-180' : ''}`} />
       </button>
       </div>
@@ -402,16 +409,16 @@ function ItemRow({ item, open, onToggle, onUpdate, onDelete, drag, likers = [], 
               )}
               {item.note && <p className="m-0 font-serif text-sm italic leading-relaxed text-ink/90">« {item.note} »</p>}
               <dl className="m-0 flex flex-col gap-1.5 border-y border-line py-2.5">
-                <Spec label="Marque" value={item.brand} />
-                <Spec label="Catégorie" value={[item.category, item.subcategory].filter(Boolean).join(' › ')} />
-                <Spec label="Matière" value={item.material} />
-                <Spec label="Provenance" value={item.origin} />
-                <Spec label="Site" value={item.site} />
+                <Spec label={t('brand')} value={item.brand} />
+                <Spec label={t('category')} value={[item.category, item.subcategory].filter(Boolean).map(tc).join(' › ')} />
+                <Spec label={t('material')} value={item.material} />
+                <Spec label={t('origin')} value={item.origin} />
+                <Spec label={t('site')} value={item.site} />
               </dl>
               {likers.length > 0 && (
                 <p className="m-0 flex items-center gap-1.5 text-sm text-muted">
                   <ThumbIcon filled className="size-4 text-gold" />
-                  Aimé par {likersText(likers)}
+                  {t('likedBy', likersText(likers))}
                 </p>
               )}
               <button
@@ -420,26 +427,22 @@ function ItemRow({ item, open, onToggle, onUpdate, onDelete, drag, likers = [], 
                 className="flex h-10 items-center gap-2 self-start rounded-xl px-1 text-sm text-muted disabled:opacity-70"
               >
                 {hiddenFromFriends ? <EyeOffIcon className="size-4" /> : <EyeIcon className="size-4 text-gold" />}
-                {categoryHidden
-                  ? 'Masqué à mes amis (catégorie masquée)'
-                  : item.hidden
-                    ? 'Masqué à mes amis — toucher pour le montrer'
-                    : 'Visible par mes amis — toucher pour le masquer'}
+                {categoryHidden ? t('hiddenByCategory') : item.hidden ? t('hiddenTapToShow') : t('visibleTapToHide')}
               </button>
               <div className="flex gap-2">
                 <button
                   onClick={() => onUpdate({ ...item, bought: !item.bought })}
                   className={`h-11 flex-1 rounded-xl border text-sm font-medium ${item.bought ? 'border-gold bg-gold text-night' : 'border-line text-ink'}`}
                 >
-                  {item.bought ? '↺ À acheter' : '✓ Acheté'}
+                  {item.bought ? t('toBuyAgain') : t('markBought')}
                 </button>
                 <button onClick={() => setEditing(true)} className="h-11 flex-1 rounded-xl border border-line text-sm font-medium text-ink">
-                  Modifier
+                  {t('edit')}
                 </button>
                 {item.url && (
                   <a href={item.url} target="_blank" rel="noreferrer" className="flex h-11 flex-1 items-center justify-center gap-1.5 rounded-xl border border-line text-sm font-medium text-ink">
                     <LinkIcon className="size-4" />
-                    Lien
+                    {t('link')}
                   </a>
                 )}
               </div>
@@ -450,16 +453,16 @@ function ItemRow({ item, open, onToggle, onUpdate, onDelete, drag, likers = [], 
                     disabled={refreshing}
                     className="h-11 w-full rounded-xl border border-line text-sm text-ink disabled:opacity-60"
                   >
-                    {refreshing ? 'Lecture de la page…' : 'Relire la page (photos, marque, provenance)'}
+                    {refreshing ? t('readingPage') : t('rereadPage')}
                   </button>
                   {refreshMessage && <p className="m-0 text-xs text-muted">{refreshMessage}</p>}
                 </div>
               )}
               <button
-                onClick={() => confirm('Supprimer cet article ?') && onDelete(item.id)}
+                onClick={() => confirm(t('confirmDelete')) && onDelete(item.id)}
                 className="h-10 self-center px-4 text-sm text-muted underline-offset-4 active:underline"
               >
-                Supprimer
+                {t('delete')}
               </button>
             </>
           )}
@@ -469,18 +472,14 @@ function ItemRow({ item, open, onToggle, onUpdate, onDelete, drag, likers = [], 
   )
 }
 
-const SYNC_LABELS = {
-  idle: 'En attente',
-  syncing: 'Synchronisation…',
-  synced: 'À jour sur tous vos appareils',
-  error: 'Échec de la synchronisation',
-}
+const SYNC_LABELS = { idle: 'syncIdle', syncing: 'syncSyncing', synced: 'syncSynced', error: 'syncError' }
 
 function AccountPanel({ onClose, categories }) {
   const { user, signOut } = useAuth()
   const { status, syncNow } = useSync()
   const { settings, updateSettings } = useData()
   const { profile } = useSocial()
+  const { t, tc } = useLanguage()
   const [editingProfile, setEditingProfile] = useState(false)
   const toggleCategory = (c) =>
     updateSettings({
@@ -490,34 +489,42 @@ function AccountPanel({ onClose, categories }) {
     <div className="fixed inset-0 z-20 flex items-end justify-center bg-night/70" onClick={onClose}>
       <div
         role="dialog"
-        aria-label="Mon compte"
+        aria-label={t('myAccount')}
         onClick={(e) => e.stopPropagation()}
         className="flex max-h-[90dvh] w-full max-w-xl flex-col gap-4 overflow-y-auto rounded-t-3xl border-t border-line bg-surface px-5 pt-5 pb-[max(1.5rem,env(safe-area-inset-bottom))]"
       >
-        <div className="flex items-center gap-3">
-          {profile && <Avatar profile={profile} size="size-12" />}
-          <div className="flex min-w-0 flex-1 flex-col">
-            <h2 className="m-0 font-display text-xl font-bold text-ink">Mon compte</h2>
-            <p className="m-0 truncate text-sm text-muted">
-              {profile ? `@${profile.username} · ` : ''}
-              {user?.email}
-            </p>
-          </div>
+        <div className="flex flex-col">
+          <h2 className="m-0 font-display text-xl font-bold text-ink">{t('myAccount')}</h2>
+          <p className="m-0 truncate text-sm text-muted">
+            {profile ? `@${profile.username} · ` : ''}
+            {user?.email}
+          </p>
         </div>
+        {profile && <AvatarPicker profile={profile} />}
         {profile &&
           (editingProfile ? (
-            <ProfileForm submitLabel="Enregistrer" onDone={() => setEditingProfile(false)} />
+            <ProfileForm submitLabel={t('save')} onDone={() => setEditingProfile(false)} />
           ) : (
             <button onClick={() => setEditingProfile(true)} className="h-10 self-start rounded-xl border border-line px-3.5 text-sm text-ink">
-              Changer de pseudo ou de nom
+              {t('changeProfile')}
             </button>
           ))}
 
+        <section className="flex flex-col gap-2.5 border-t border-line pt-4">
+          <h3 className="m-0 text-xs font-semibold uppercase tracking-wider text-muted">{t('language')}</h3>
+          <LanguagePicker />
+        </section>
+
+        <section className="flex flex-col gap-2.5 border-t border-line pt-4">
+          <h3 className="m-0 text-xs font-semibold uppercase tracking-wider text-muted">{t('notifications')}</h3>
+          <PushSettings />
+        </section>
+
         <section className="flex flex-col gap-3 border-y border-line py-4">
-          <h3 className="m-0 text-xs font-semibold uppercase tracking-wider text-muted">Ce que voient mes amis</h3>
-          <p className="m-0 text-sm text-muted">Toute votre liste, sauf vos notes et ce que vous masquez ici ou article par article.</p>
+          <h3 className="m-0 text-xs font-semibold uppercase tracking-wider text-muted">{t('whatFriendsSee')}</h3>
+          <p className="m-0 text-sm text-muted">{t('whatFriendsSeeHint')}</p>
           <label className="flex items-center justify-between gap-3 text-sm text-ink">
-            Montrer mes notes personnelles
+            {t('shareNotes')}
             <input
               type="checkbox"
               checked={settings.shareNotes}
@@ -527,7 +534,7 @@ function AccountPanel({ onClose, categories }) {
           </label>
           {categories.length > 0 && (
             <div className="flex flex-col gap-2">
-              <span className="text-sm text-ink">Catégories visibles (touchez pour masquer)</span>
+              <span className="text-sm text-ink">{t('visibleCategories')}</span>
               <div className="flex flex-wrap gap-2">
                 {categories.map((c) => {
                   const hidden = settings.hiddenCategories.includes(c)
@@ -539,7 +546,7 @@ function AccountPanel({ onClose, categories }) {
                       className={`flex h-9 items-center gap-1.5 rounded-full border px-3 text-sm ${hidden ? 'border-line text-muted line-through' : 'border-gold text-gold'}`}
                     >
                       {hidden ? <EyeOffIcon className="size-4" /> : <EyeIcon className="size-4" />}
-                      {c}
+                      {tc(c)}
                     </button>
                   )
                 })}
@@ -549,10 +556,10 @@ function AccountPanel({ onClose, categories }) {
         </section>
         <div className="flex items-center gap-2 text-sm">
           <span className={`size-2 rounded-full ${status === 'error' ? 'bg-red-400' : status === 'synced' ? 'bg-gold' : 'bg-muted'}`} />
-          <span className="text-ink">{SYNC_LABELS[status]}</span>
+          <span className="text-ink">{t(SYNC_LABELS[status])}</span>
         </div>
         <button onClick={() => void syncNow()} className="h-12 rounded-xl border border-line text-ink">
-          Synchroniser maintenant
+          {t('syncNow')}
         </button>
         <button
           onClick={() => {
@@ -561,7 +568,7 @@ function AccountPanel({ onClose, categories }) {
           }}
           className="h-12 rounded-xl border border-line text-muted"
         >
-          Se déconnecter
+          {t('signOut')}
         </button>
       </div>
     </div>
@@ -571,7 +578,9 @@ function AccountPanel({ onClose, categories }) {
 export default function App() {
   const { items, settings, addItem: saveItem, updateItem, deleteItem, moveItem } = useData()
   const { status } = useSync()
-  const { myLikes, incoming, invite } = useSocial()
+  const { myLikes, incoming, invite, unread } = useSocial()
+  const { t, tc } = useLanguage()
+  const [notificationsOpen, setNotificationsOpen] = useState(false)
   // Onglets : ma liste / mes amis (un lien d'invitation ouvre directement les amis).
   const [tab, setTab] = useState(() => (invite ? 'friends' : 'list'))
   const [viewingFriend, setViewingFriend] = useState(null)
@@ -579,7 +588,7 @@ export default function App() {
   const [url, setUrl] = useState('')
   const [loading, setLoading] = useState(false)
   const [message, setMessage] = useState('')
-  const [filter, setFilter] = useState('Tous')
+  const [filter, setFilter] = useState(ALL)
   const [openId, setOpenId] = useState(null)
   const [category, setCategory] = useState('')
   const [newCategory, setNewCategory] = useState('')
@@ -665,6 +674,37 @@ export default function App() {
   const [dragging, setDragging] = useState(null)
   const listRef = useRef(null)
 
+  /** Montre un article de ma liste (depuis une notification). */
+  const openItem = (id) => {
+    setTab('list')
+    setViewingFriend(null)
+    setFilter(ALL)
+    setSubFilter('')
+    setOpenId(id)
+    setTimeout(() => document.querySelector(`li[data-id="${CSS.escape(id)}"]`)?.scrollIntoView({ block: 'center', behavior: 'smooth' }), 50)
+  }
+  const openItemRef = useRef(openItem)
+  openItemRef.current = openItem
+
+  // Toucher une notification push : ouvre l'appli sur l'article (lien « ?article= » ou message du service worker).
+  useEffect(() => {
+    const fromUrl = (raw) => {
+      const id = new URL(raw, window.location.href).searchParams.get('article')
+      if (id) openItemRef.current(id)
+    }
+    const params = new URLSearchParams(window.location.search)
+    if (params.has('article')) {
+      const link = window.location.href
+      setTimeout(() => fromUrl(link), 0)
+      params.delete('article')
+      const query = params.toString()
+      window.history.replaceState(null, '', `${window.location.pathname}${query ? `?${query}` : ''}${window.location.hash}`)
+    }
+    const onMessage = (e) => e.data?.type === 'wishlist-open' && fromUrl(e.data.url)
+    navigator.serviceWorker?.addEventListener('message', onMessage)
+    return () => navigator.serviceWorker?.removeEventListener('message', onMessage)
+  }, [])
+
   useEffect(() => {
     localStorage.setItem('wishlist.sort.v2', sort)
   }, [sort])
@@ -676,12 +716,12 @@ export default function App() {
     try {
       clean = new URL(url.trim()).toString()
     } catch {
-      setMessage('Lien invalide : collez une adresse complète (https://…).')
+      setMessage(t('invalidLink'))
       return
     }
     const chosenCategory = (category === NEW_CATEGORY ? newCategory : category).trim()
     if (!chosenCategory) {
-      setMessage('Choisissez une catégorie.')
+      setMessage(t('chooseCategory'))
       return
     }
     const chosenSubcategory = (subcategory === NEW_CATEGORY ? newSubcategory : subcategory).trim()
@@ -691,7 +731,7 @@ export default function App() {
       meta = await metadataFor(clean)
     } catch {
       meta = { site: new URL(clean).hostname.replace(/^www\./, '') }
-      setMessage('Page illisible automatiquement : complétez l’article avec « Modifier ».')
+      setMessage(t('unreadableOnAdd'))
     }
     const { clues: _clues, ...fields } = meta
     const item = {
@@ -714,21 +754,20 @@ export default function App() {
     setLoading(false)
   }
 
-  const categories = [...new Set(items.map((i) => i.category).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'fr'))
+  const byName = (a, b) => tc(a).localeCompare(tc(b), currentLocale())
+  const categories = [...new Set(items.map((i) => i.category).filter(Boolean))].sort(byName)
   const allCategories = [...new Set([...DEFAULT_CATEGORIES, ...categories])]
   const hasFavorites = items.some((i) => i.hearts > 0)
-  const activeFilter = categories.includes(filter) || (filter === FAVORITES && hasFavorites) ? filter : 'Tous'
+  const activeFilter = categories.includes(filter) || (filter === FAVORITES && hasFavorites) ? filter : ALL
   const subcategoryOptions = (cat) =>
     [...new Set([...subcategoriesOf(cat), ...items.filter((i) => i.category === cat).map((i) => i.subcategory).filter(Boolean)])]
   const subFilters =
-    activeFilter === 'Tous' || activeFilter === FAVORITES
+    activeFilter === ALL || activeFilter === FAVORITES
       ? []
-      : [...new Set(items.filter((i) => i.category === activeFilter).map((i) => i.subcategory).filter(Boolean))].sort((a, b) =>
-          a.localeCompare(b, 'fr'),
-        )
+      : [...new Set(items.filter((i) => i.category === activeFilter).map((i) => i.subcategory).filter(Boolean))].sort(byName)
   const activeSub = subFilters.includes(subFilter) ? subFilter : ''
   const matches = (i) =>
-    activeFilter === 'Tous' ||
+    activeFilter === ALL ||
     (activeFilter === FAVORITES ? i.hearts > 0 : i.category === activeFilter && (!activeSub || i.subcategory === activeSub))
   const addSubcategories = category && category !== NEW_CATEGORY ? subcategoryOptions(category) : []
   const shown = items.filter(matches).slice().sort(SORTS[sort].compare)
@@ -786,12 +825,24 @@ export default function App() {
 <h1 className="m-0"><Brand /></h1>
           <div className="flex items-center gap-1">
           <div className="text-right text-xs text-muted">
-            Reste à acheter
+            {t('leftToBuy')}
             <div className="font-display text-base font-bold text-ink">{formatPrice(total, 'EUR')}</div>
           </div>
           <button
+            onClick={() => setNotificationsOpen(true)}
+            aria-label={unread ? `${t('notifications')} (${unread})` : t('notifications')}
+            className="relative ml-1 flex size-11 items-center justify-center text-muted"
+          >
+            <BellIcon className="size-6" />
+            {unread > 0 && (
+              <span className="absolute top-1 right-0.5 flex h-5 min-w-5 items-center justify-center rounded-full bg-gold px-1 text-[11px] font-bold text-night">
+                {unread > 9 ? '9+' : unread}
+              </span>
+            )}
+          </button>
+          <button
             onClick={() => setAccountOpen(true)}
-            aria-label="Mon compte"
+            aria-label={t('myAccount')}
             className="relative -mr-2 flex size-11 items-center justify-center text-muted"
           >
             <UserIcon className="size-6" />
@@ -802,19 +853,19 @@ export default function App() {
 
         {tab === 'list' && (<>
         <form onSubmit={addItem} className="flex flex-col gap-2">
-          <label className="sr-only" htmlFor="url">Lien de l'article</label>
+          <label className="sr-only" htmlFor="url">{t('itemLink')}</label>
           <input
             id="url"
             type="url"
             inputMode="url"
-            placeholder="Coller un lien…"
+            placeholder={t('pasteLink')}
             value={url}
             onChange={(e) => setUrl(e.target.value)}
             required
             className="h-12 min-w-0 rounded-xl border border-line bg-surface px-3.5 text-base text-ink placeholder:text-muted focus:border-gold focus:outline-none"
           />
           <div className="flex gap-2">
-            <label className="sr-only" htmlFor="category">Catégorie</label>
+            <label className="sr-only" htmlFor="category">{t('category')}</label>
             <select
               id="category"
               value={category}
@@ -822,14 +873,14 @@ export default function App() {
               required
               className={`h-12 min-w-0 flex-1 rounded-xl border border-line bg-surface px-3 text-base focus:border-gold focus:outline-none ${category ? 'text-ink' : 'text-muted'}`}
             >
-              <option value="" disabled>Catégorie…</option>
-              {allCategories.map((c) => <option key={c} value={c}>{c}</option>)}
-              <option value={NEW_CATEGORY}>+ Nouvelle catégorie…</option>
+              <option value="" disabled>{t('categoryPick')}</option>
+              {allCategories.map((c) => <option key={c} value={c}>{tc(c)}</option>)}
+              <option value={NEW_CATEGORY}>{t('newCategory')}</option>
             </select>
             {category === NEW_CATEGORY && (
               <input
-                aria-label="Nom de la nouvelle catégorie"
-                placeholder="Nom"
+                aria-label={t('newCategoryName')}
+                placeholder={t('name')}
                 value={newCategory}
                 onChange={(e) => setNewCategory(e.target.value)}
                 required
@@ -839,7 +890,7 @@ export default function App() {
             )}
             {addSubcategories.length > 0 && (
               <>
-                <label className="sr-only" htmlFor="subcategory">Sous-catégorie</label>
+                <label className="sr-only" htmlFor="subcategory">{t('subcategory')}</label>
                 <select
                   id="subcategory"
                   value={subcategory}
@@ -849,15 +900,15 @@ export default function App() {
                   }}
                   className={`h-12 min-w-0 flex-1 rounded-xl border border-line bg-surface px-3 text-base focus:border-gold focus:outline-none ${subcategory ? 'text-ink' : 'text-muted'}`}
                 >
-                  <option value="">Type…</option>
-                  {addSubcategories.map((c) => <option key={c} value={c}>{c}</option>)}
-                  <option value={NEW_CATEGORY}>+ Autre…</option>
+                  <option value="">{t('typePick')}</option>
+                  {addSubcategories.map((c) => <option key={c} value={c}>{tc(c)}</option>)}
+                  <option value={NEW_CATEGORY}>{t('otherOption')}</option>
                 </select>
               </>
             )}
             <button
               disabled={loading}
-              aria-label="Ajouter l'article"
+              aria-label={t('addItem')}
               className="flex size-12 shrink-0 items-center justify-center rounded-xl bg-gold text-night disabled:opacity-60"
             >
               {loading ? <span className="size-5 animate-spin rounded-full border-2 border-night border-t-transparent" /> : <PlusIcon className="size-6" />}
@@ -865,8 +916,8 @@ export default function App() {
           </div>
           {subcategory === NEW_CATEGORY && addSubcategories.length > 0 && (
             <input
-              aria-label="Nom de la sous-catégorie"
-              placeholder="Nom de la sous-catégorie"
+              aria-label={t('subcategoryName')}
+              placeholder={t('subcategoryName')}
               value={newSubcategory}
               onChange={(e) => setNewSubcategory(e.target.value)}
               autoFocus
@@ -879,7 +930,7 @@ export default function App() {
         {items.length > 0 && (
           <div className="flex flex-col gap-2.5">
             <div className="no-scrollbar -mx-5 flex gap-2 overflow-x-auto px-5">
-              {['Tous', ...(hasFavorites ? [FAVORITES] : []), ...categories].map((c) => (
+              {[ALL, ...(hasFavorites ? [FAVORITES] : []), ...categories].map((c) => (
                 <button
                   key={c}
                   onClick={() => {
@@ -892,10 +943,12 @@ export default function App() {
                   {c === FAVORITES ? (
                     <>
                       <HeartShape filled className={`size-4 ${c === activeFilter ? 'text-night' : 'text-gold'}`} />
-                      Favoris
+                      {t('favorites')}
                     </>
+                  ) : c === ALL ? (
+                    t('all')
                   ) : (
-                    c
+                    tc(c)
                   )}
                 </button>
               ))}
@@ -909,21 +962,21 @@ export default function App() {
                     aria-pressed={c === activeSub}
                     className={`flex h-8 shrink-0 items-center rounded-full border px-3 text-[13px] ${c === activeSub ? 'border-gold text-gold' : 'border-line text-muted'}`}
                   >
-                    {c || 'Toutes'}
+                    {c ? tc(c) : t('allSub')}
                   </button>
                 ))}
               </div>
             )}
             <div className="flex items-center justify-between gap-2 text-sm text-muted">
-              <span>{shown.length} article{shown.length > 1 ? 's' : ''}</span>
+              <span>{t('itemsCount', shown.length)}</span>
               <label className="flex items-center gap-2">
-                Trier
+                {t('sortBy')}
                 <select
                   value={sort}
                   onChange={(e) => setSort(e.target.value)}
                   className="h-9 rounded-lg border border-line bg-surface px-2 text-sm text-ink focus:border-gold focus:outline-none"
                 >
-                  {Object.entries(SORTS).map(([key, { label }]) => <option key={key} value={key}>{label}</option>)}
+                  {Object.entries(SORTS).map(([key, { label }]) => <option key={key} value={key}>{t(label)}</option>)}
                 </select>
               </label>
             </div>
@@ -933,7 +986,7 @@ export default function App() {
       </header>
 
       <datalist id="categories">
-        {allCategories.map((c) => <option key={c} value={c} />)}
+        {allCategories.map((c) => <option key={c} value={c} label={tc(c)} />)}
       </datalist>
 
       <main className="flex-1 px-4 pt-4 pb-[calc(5.5rem+env(safe-area-inset-bottom))]">
@@ -945,8 +998,8 @@ export default function App() {
           )
         ) : shown.length === 0 ? (
           <div className="mt-16 flex flex-col items-center gap-2 text-center">
-            <p className="m-0 font-display text-xl font-bold text-ink">Aucune envie pour l'instant</p>
-            <p className="m-0 font-serif text-sm italic text-muted">« Collez le lien d'un article pour lui trouver sa place. »</p>
+            <p className="m-0 font-display text-xl font-bold text-ink">{t('emptyTitle')}</p>
+            <p className="m-0 font-serif text-sm italic text-muted">{t('emptyQuote')}</p>
           </div>
         ) : (
           <ul ref={listRef} className="m-0 flex list-none flex-col gap-3 p-0">
@@ -969,8 +1022,8 @@ export default function App() {
       </main>
       <nav className="fixed inset-x-0 bottom-0 z-10 mx-auto flex max-w-xl border-t border-line bg-night/95 pb-[env(safe-area-inset-bottom)] backdrop-blur">
         {[
-          ['list', 'Ma liste', ListIcon, 0],
-          ['friends', 'Amis', FriendsIcon, incoming.length],
+          ['list', t('myList'), ListIcon, 0],
+          ['friends', t('friendsTab'), FriendsIcon, incoming.length],
         ].map(([key, label, TabIcon, badge]) => (
           <button
             key={key}
@@ -993,6 +1046,15 @@ export default function App() {
         ))}
       </nav>
       {accountOpen && <AccountPanel categories={allCategories} onClose={() => setAccountOpen(false)} />}
+      {notificationsOpen && (
+        <NotificationsPanel
+          onClose={() => setNotificationsOpen(false)}
+          onOpenItem={(id) => {
+            setNotificationsOpen(false)
+            openItem(id)
+          }}
+        />
+      )}
     </div>
   )
 }

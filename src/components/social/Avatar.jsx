@@ -1,16 +1,17 @@
 import { useState } from 'react'
 
-/** Photo de profil (Google) ou, à défaut, initiale sur fond doré. */
+/** Photo de profil (choisie, ou celle du compte Google) ou, à défaut, initiale sur fond doré. */
 export function Avatar({ profile, size = 'size-10' }) {
-  const [broken, setBroken] = useState(false)
+  // Retenue par adresse : une nouvelle photo est réessayée même si l'ancienne ne se chargeait pas.
+  const [brokenUrl, setBrokenUrl] = useState(null)
   const name = profile?.display_name || profile?.username || '?'
-  if (profile?.avatar_url && !broken) {
+  if (profile?.avatar_url && profile.avatar_url !== brokenUrl) {
     return (
       <img
         src={profile.avatar_url}
         alt=""
         referrerPolicy="no-referrer"
-        onError={() => setBroken(true)}
+        onError={() => setBrokenUrl(profile.avatar_url)}
         className={`${size} shrink-0 rounded-full bg-photo object-cover`}
       />
     )

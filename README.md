@@ -29,3 +29,13 @@ Chaque push sur `main` déploie automatiquement sur GitHub Pages.
 - Les amis voient la liste par la fonction `wishlist_friend_list`, qui retire les articles masqués, les catégories masquées et les notes (sauf si on choisit de les montrer). La table `wishlist_data` reste lisible uniquement par son propriétaire.
 - « J'aime » sur les articles des amis : table `wishlist_likes`.
 - Migrations : `supabase/migrations/20261216_wishlist_social.sql` et `20261216b_wishlist_is_friend.sql` (déjà appliquées).
+
+## Notifications, photo de profil, langues
+
+- **« J'aime » reçus** : cloche en haut de l'écran (compteur des nouveaux, liste « Léa a aimé … »).
+- **Notifications push** (à activer dans « Mon compte ») : la fonction Supabase `wishlist-notify` prévient le propriétaire
+  de l'article sur ses appareils abonnés. Sur iPhone, l'appli doit d'abord être ajoutée à l'écran d'accueil.
+  Les clés VAPID sont créées par la fonction et gardées dans `wishlist_push_keys` (lisible côté serveur seulement).
+- **Photo de profil** : choisie dans « Mon compte », recadrée en rond, envoyée dans le stockage `wishlist-avatars`.
+- **Langues** : PT BR, EN, FR, ES, IT (textes dans `src/i18n/`). Les catégories proposées restent enregistrées en français
+  et sont seulement affichées traduites.

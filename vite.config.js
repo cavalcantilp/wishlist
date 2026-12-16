@@ -18,6 +18,8 @@ export default defineConfig({
         globPatterns: ['**/*.{js,css,html,svg,png,woff2}'],
         cleanupOutdatedCaches: true,
         globIgnores: ['brand/**'],
+        // Notifications push (réception et toucher), voir public/push-sw.js.
+        importScripts: ['push-sw.js'],
       },
       manifest: {
         name: 'Wishlist',

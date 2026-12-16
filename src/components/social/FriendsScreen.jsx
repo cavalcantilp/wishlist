@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { useLanguage } from '../../i18n'
 import { inviteLink, useSocial } from '../../state/SocialContext'
 import { Icon } from '../shared'
 import { Avatar, displayName } from './Avatar'
@@ -43,6 +44,7 @@ function Section({ title, children }) {
 
 export function FriendsScreen({ onOpenFriend }) {
   const { profile, friends, incoming, outgoing, requestFriend, acceptFriend, removeLink, search, invite, clearInvite, refresh } = useSocial()
+  const { t } = useLanguage()
   const [query, setQuery] = useState('')
   const [results, setResults] = useState([])
   const [message, setMessage] = useState('')
@@ -66,17 +68,17 @@ export function FriendsScreen({ onOpenFriend }) {
 
   const add = async (username) => {
     const { error, status } = await requestFriend(username)
-    setMessage(error ?? (status === 'accepted' ? `Vous êtes maintenant amis avec @${username}.` : `Demande envoyée à @${username}.`))
+    setMessage(error ?? (status === 'accepted' ? t('nowFriends', username) : t('requestSentTo', username)))
   }
 
   const share = async () => {
     const url = inviteLink(profile.username)
-    const text = `Ajoute-moi sur Wishlist : @${profile.username}`
+    const text = t('shareText', profile.username)
     try {
       if (navigator.share) await navigator.share({ title: 'Wishlist', text, url })
       else {
         await navigator.clipboard.writeText(url)
-        setMessage('Lien d’invitation copié.')
+        setMessage(t('inviteCopied'))
       }
     } catch {
       // partage annulé
@@ -97,7 +99,7 @@ export function FriendsScreen({ onOpenFriend }) {
           </div>
           <button onClick={() => void share()} className="flex h-10 shrink-0 items-center gap-1.5 rounded-xl bg-gold px-3.5 text-sm font-semibold text-night">
             <ShareIcon className="size-4" />
-            Inviter
+            {t('invite')}
           </button>
         </div>
       )}
@@ -105,7 +107,7 @@ export function FriendsScreen({ onOpenFriend }) {
       {invitePending && (
         <div className="flex flex-col gap-2 rounded-2xl border border-gold/60 bg-surface p-3.5">
           <p className="m-0 text-sm text-ink">
-            Vous avez ouvert le lien d'invitation de <strong>@{invite}</strong>.
+            {t('inviteOpened')} <strong>@{invite}</strong>.
           </p>
           <div className="flex gap-2">
             <button
@@ -115,10 +117,10 @@ export function FriendsScreen({ onOpenFriend }) {
               }}
               className={`${small} flex-1 bg-gold text-night`}
             >
-              Ajouter @{invite}
+              {t('addUser', invite)}
             </button>
             <button onClick={clearInvite} className={`${small} border border-line text-ink`}>
-              Ignorer
+              {t('ignore')}
             </button>
           </div>
         </div>
@@ -126,7 +128,7 @@ export function FriendsScreen({ onOpenFriend }) {
 
       <div className="flex flex-col gap-2">
         <label className="relative">
-          <span className="sr-only">Rechercher un pseudo</span>
+          <span className="sr-only">{t('searchUsername')}</span>
           <SearchIcon className="pointer-events-none absolute top-1/2 left-3.5 size-5 -translate-y-1/2 text-muted" />
           <input
             value={query}
@@ -134,7 +136,7 @@ export function FriendsScreen({ onOpenFriend }) {
               setQuery(e.target.value)
               setMessage('')
             }}
-            placeholder="Rechercher un pseudo…"
+            placeholder={t('searchUsername')}
             autoCapitalize="none"
             autoCorrect="off"
             spellCheck={false}
@@ -149,12 +151,12 @@ export function FriendsScreen({ onOpenFriend }) {
               return (
                 <Person key={p.user_id} profile={p}>
                   {rel === 'friend' ? (
-                    <span className="text-sm text-muted">Ami</span>
+                    <span className="text-sm text-muted">{t('friend')}</span>
                   ) : rel === 'sent' ? (
-                    <span className="text-sm text-muted">Demande envoyée</span>
+                    <span className="text-sm text-muted">{t('requestSent')}</span>
                   ) : (
                     <button onClick={() => void add(p.username)} className={`${small} bg-gold text-night`}>
-                      {rel === 'received' ? 'Accepter' : 'Ajouter'}
+                      {rel === 'received' ? t('accept') : t('add')}
                     </button>
                   )}
                 </Person>
@@ -162,17 +164,17 @@ export function FriendsScreen({ onOpenFriend }) {
             })}
           </ul>
         )}
-        {query.trim().length >= 2 && shownResults.length === 0 && <p className="m-0 text-sm text-muted">Aucun pseudo ne commence ainsi.</p>}
+        {query.trim().length >= 2 && shownResults.length === 0 && <p className="m-0 text-sm text-muted">{t('noUsernameMatch')}</p>}
       </div>
 
       {incoming.length > 0 && (
-        <Section title="Demandes reçues">
+        <Section title={t('requestsReceived')}>
           {incoming.map((l) => (
             <Person key={l.other} profile={l.profile}>
               <button onClick={() => void acceptFriend(l.other)} className={`${small} bg-gold text-night`}>
-                Accepter
+                {t('accept')}
               </button>
-              <button onClick={() => void removeLink(l.other)} aria-label={`Refuser @${l.profile.username}`} className={`${small} border border-line text-muted`}>
+              <button onClick={() => void removeLink(l.other)} aria-label={t('decline', l.profile.username)} className={`${small} border border-line text-muted`}>
                 ✕
               </button>
             </Person>
@@ -180,9 +182,9 @@ export function FriendsScreen({ onOpenFriend }) {
         </Section>
       )}
 
-      <Section title={`Mes amis${friends.length ? ` (${friends.length})` : ''}`}>
+      <Section title={`${t('myFriends')}${friends.length ? ` (${friends.length})` : ''}`}>
         {friends.length === 0 ? (
-          <li className="font-serif text-sm italic text-muted">« Invitez vos proches pour découvrir leurs envies. »</li>
+          <li className="font-serif text-sm italic text-muted">{t('inviteQuote')}</li>
         ) : (
           friends.map((l) => (
             <Person key={l.other} profile={l.profile} onClick={() => onOpenFriend(l)}>
@@ -193,11 +195,11 @@ export function FriendsScreen({ onOpenFriend }) {
       </Section>
 
       {outgoing.length > 0 && (
-        <Section title="Demandes envoyées">
+        <Section title={t('requestsSent')}>
           {outgoing.map((l) => (
             <Person key={l.other} profile={l.profile}>
               <button onClick={() => void removeLink(l.other)} className={`${small} border border-line text-muted`}>
-                Annuler
+                {t('cancel')}
               </button>
             </Person>
           ))}

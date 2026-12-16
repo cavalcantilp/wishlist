@@ -1,4 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
+import { currentLanguage, translate, useLanguage } from '../i18n'
+import { disablePush, enablePush, notifyLike, pushSupported, currentSubscription, updatePushLanguage } from '../lib/push'
 import { supabase } from '../lib/supabase'
 import { useAuth } from './AuthContext'
 
@@ -10,6 +12,8 @@ import { useAuth } from './AuthContext'
 
 const SocialContext = createContext(null)
 const INVITE_KEY = 'wishlist.invite'
+const AVATARS = 'wishlist-avatars'
+const POLL_MS = 60_000
 
 export const USERNAME_PATTERN = /^[a-z0-9_.]{3,20}$/
 
@@ -41,7 +45,18 @@ function captureInvite() {
 }
 captureInvite()
 
-const errorText = (error) => error?.message?.replace(/^.*?:\s*/, '') || 'Erreur inattendue'
+// Messages renvoyés par les fonctions de la base (en français), affichés dans la langue choisie.
+const SERVER_ERRORS = {
+  'Connexion requise': 'errSignIn',
+  "Choisissez d'abord votre pseudo": 'errUsernameFirst',
+  'Pseudo introuvable': 'errUnknownUser',
+  "C'est votre propre pseudo": 'errOwnUsername',
+  'Cette liste est réservée aux amis': 'errFriendsOnly',
+}
+const errorText = (error) => {
+  const message = error?.message?.replace(/^.*?:\s*/, '') || '?'
+  return SERVER_ERRORS[message] ? translate(SERVER_ERRORS[message]) : message
+}
 
 export function SocialProvider({ children }) {
   const { user } = useAuth()
@@ -50,6 +65,11 @@ export function SocialProvider({ children }) {
   const [profileError, setProfileError] = useState('')
   const [links, setLinks] = useState([]) // amitiés et demandes, avec le profil de l'autre
   const [myLikes, setMyLikes] = useState({}) // { [itemId]: [profils] } sur mes articles
+  const [likeEvents, setLikeEvents] = useState([]) // les mêmes « J'aime », du plus récent au plus ancien
+  const seenKey = `wishlist.notifSeen.${me}`
+  const [seenAt, setSeenAt] = useState(() => Number(localStorage.getItem(seenKey)) || 0)
+  const [pushOn, setPushOn] = useState(false)
+  const { lang } = useLanguage()
   const [invite, setInvite] = useState(() => localStorage.getItem(INVITE_KEY))
   const loadingRef = useRef(false)
 
@@ -71,7 +91,7 @@ export function SocialProvider({ children }) {
     try {
       const { data: rows } = await supabase.from('wishlist_friendships').select('*')
       const others = (rows ?? []).map((r) => (r.requester === me ? r.addressee : r.requester))
-      const { data: likes } = await supabase.from('wishlist_likes').select('item_id, liker').eq('owner', me)
+      const { data: likes } = await supabase.from('wishlist_likes').select('item_id, liker, created_at').eq('owner', me)
       const ids = [...new Set([...others, ...(likes ?? []).map((l) => l.liker)])]
       const { data: profiles } = ids.length
         ? await supabase.from('wishlist_profiles').select('user_id, username, display_name, avatar_url').in('user_id', ids)
@@ -88,6 +108,11 @@ export function SocialProvider({ children }) {
       const grouped = {}
       for (const l of likes ?? []) (grouped[l.item_id] ??= []).push(byId[l.liker] ?? { user_id: l.liker, username: '?' })
       setMyLikes(grouped)
+      setLikeEvents(
+        (likes ?? [])
+          .map((l) => ({ itemId: l.item_id, at: new Date(l.created_at).getTime(), profile: byId[l.liker] ?? { user_id: l.liker, username: '?' } }))
+          .sort((a, b) => b.at - a.at),
+      )
     } finally {
       loadingRef.current = false
     }
@@ -101,29 +126,87 @@ export function SocialProvider({ children }) {
     }, 0)
     const onVisible = () => document.visibilityState === 'visible' && void refresh()
     document.addEventListener('visibilitychange', onVisible)
+    // Nouveaux « J'aime » : vérifiés chaque minute tant que l'appli est à l'écran.
+    const poll = setInterval(() => document.visibilityState === 'visible' && void refresh(), POLL_MS)
     return () => {
       clearTimeout(start)
+      clearInterval(poll)
       document.removeEventListener('visibilitychange', onVisible)
     }
   }, [me, loadProfile, refresh])
 
+  useEffect(() => {
+    const start = setTimeout(() => setSeenAt(Number(localStorage.getItem(seenKey)) || 0), 0)
+    return () => clearTimeout(start)
+  }, [seenKey])
+
+  // Notifications push : état de cet appareil, et langue des messages tenue à jour.
+  useEffect(() => {
+    if (!me || !pushSupported()) return
+    let alive = true
+    void currentSubscription().then((sub) => {
+      const on = Boolean(sub) && Notification.permission === 'granted'
+      if (alive) setPushOn(on)
+      if (on) void updatePushLanguage(lang)
+    })
+    return () => {
+      alive = false
+    }
+  }, [me, lang])
+
+  const markSeen = useCallback(() => {
+    const now = Date.now()
+    localStorage.setItem(seenKey, String(now))
+    setSeenAt(now)
+  }, [seenKey])
+
+  const setPush = useCallback(async (on) => {
+    if (on) await enablePush(currentLanguage())
+    else await disablePush()
+    setPushOn(on)
+  }, [])
+
   const saveProfile = useCallback(
     async ({ username, displayName }) => {
       const clean = username.trim().toLowerCase()
-      if (!USERNAME_PATTERN.test(clean)) return '3 à 20 caractères : lettres minuscules, chiffres, point ou tiret bas.'
-      const row = {
-        user_id: me,
-        username: clean,
-        display_name: displayName.trim().slice(0, 60),
-        avatar_url: user?.user_metadata?.avatar_url || user?.user_metadata?.picture || null,
-      }
+      if (!USERNAME_PATTERN.test(clean)) return translate('usernameRule')
+      const row = { user_id: me, username: clean, display_name: displayName.trim().slice(0, 60) }
+      // Photo Google à la création du profil ; ensuite on garde celle que l'utilisateur a choisie.
+      if (!profile) row.avatar_url = user?.user_metadata?.avatar_url || user?.user_metadata?.picture || null
       const { data, error } = await supabase.from('wishlist_profiles').upsert(row).select().single()
-      if (error) return error.code === '23505' ? 'Ce pseudo est déjà pris.' : errorText(error)
+      if (error) return error.code === '23505' ? translate('usernameTaken') : errorText(error)
       setProfile(data)
       return null
     },
-    [me, user],
+    [me, user, profile],
   )
+
+  const setAvatarUrl = useCallback(
+    async (avatarUrl) => {
+      const { data, error } = await supabase.from('wishlist_profiles').update({ avatar_url: avatarUrl }).eq('user_id', me).select().single()
+      if (error) throw error
+      setProfile(data)
+    },
+    [me],
+  )
+
+  /** Photo de profil (JPEG carré déjà recadré) : envoyée dans le dossier de l'utilisateur. */
+  const uploadAvatar = useCallback(
+    async (blob) => {
+      const path = `${me}/avatar.jpg`
+      const { error } = await supabase.storage.from(AVATARS).upload(path, blob, { upsert: true, contentType: 'image/jpeg', cacheControl: '3600' })
+      if (error) throw error
+      const { publicUrl } = supabase.storage.from(AVATARS).getPublicUrl(path).data
+      // Le numéro de version force les téléphones des amis à recharger la nouvelle photo.
+      await setAvatarUrl(`${publicUrl}?v=${Date.now()}`)
+    },
+    [me, setAvatarUrl],
+  )
+
+  const removeAvatar = useCallback(async () => {
+    await supabase.storage.from(AVATARS).remove([`${me}/avatar.jpg`])
+    await setAvatarUrl(null)
+  }, [me, setAvatarUrl])
 
   const requestFriend = useCallback(
     async (username) => {
@@ -174,6 +257,7 @@ export function SocialProvider({ children }) {
       const { error } = liked
         ? await supabase.from('wishlist_likes').delete().match({ owner, item_id: itemId, liker: me })
         : await supabase.from('wishlist_likes').insert({ owner, item_id: itemId })
+      if (!error && !liked) void notifyLike(owner, itemId)
       return !error
     },
     [me],
@@ -195,6 +279,14 @@ export function SocialProvider({ children }) {
       incoming: links.filter((l) => l.status === 'pending' && l.incoming),
       outgoing: links.filter((l) => l.status === 'pending' && !l.incoming),
       myLikes,
+      likeEvents,
+      unread: likeEvents.filter((e) => e.at > seenAt).length,
+      seenAt,
+      markSeen,
+      pushOn,
+      setPush,
+      uploadAvatar,
+      removeAvatar,
       refresh,
       requestFriend,
       acceptFriend,
@@ -205,7 +297,7 @@ export function SocialProvider({ children }) {
       invite,
       clearInvite,
     }
-  }, [me, profile, profileError, saveProfile, links, myLikes, refresh, requestFriend, acceptFriend, removeLink, search, friendList, toggleLike, invite, clearInvite])
+  }, [me, profile, profileError, saveProfile, links, myLikes, likeEvents, seenAt, markSeen, pushOn, setPush, uploadAvatar, removeAvatar, refresh, requestFriend, acceptFriend, removeLink, search, friendList, toggleLike, invite, clearInvite])
 
   return <SocialContext.Provider value={value}>{children}</SocialContext.Provider>
 }

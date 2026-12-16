@@ -1,5 +1,6 @@
 // Éléments partagés entre « Ma liste » et les listes des amis.
 import { useState } from 'react'
+import { currentLocale, translate as t, useLanguage } from '../i18n'
 import { CroppedImage } from './ProductImage'
 
 /* ---------- Prix et tris ---------- */
@@ -10,9 +11,9 @@ export function toNumber(price) {
 }
 
 export function formatPrice(price, currency = 'EUR') {
-  if (price === '' || price == null) return 'Prix ?'
+  if (price === '' || price == null) return t('priceUnknown')
   try {
-    return new Intl.NumberFormat('fr-FR', { style: 'currency', currency: currency || 'EUR' }).format(toNumber(price))
+    return new Intl.NumberFormat(currentLocale(), { style: 'currency', currency: currency || 'EUR' }).format(toNumber(price))
   } catch {
     return `${toNumber(price)} ${currency}`
   }
@@ -28,12 +29,13 @@ export function comparePrice(a, b, direction) {
   return (pa - pb) * direction
 }
 
+// `label` : clé du texte traduit.
 export const SORTS = {
-  manual: { label: 'Mon ordre', compare: () => 0 },
-  recent: { label: 'Plus récents', compare: (a, b) => (b.addedAt ?? 0) - (a.addedAt ?? 0) },
-  priceAsc: { label: 'Prix croissant', compare: (a, b) => comparePrice(a, b, 1) },
-  priceDesc: { label: 'Prix décroissant', compare: (a, b) => comparePrice(a, b, -1) },
-  hearts: { label: 'Coups de cœur', compare: (a, b) => (b.hearts ?? 0) - (a.hearts ?? 0) || (b.addedAt ?? 0) - (a.addedAt ?? 0) },
+  manual: { label: 'sortManual', compare: () => 0 },
+  recent: { label: 'sortRecent', compare: (a, b) => (b.addedAt ?? 0) - (a.addedAt ?? 0) },
+  priceAsc: { label: 'sortPriceAsc', compare: (a, b) => comparePrice(a, b, 1) },
+  priceDesc: { label: 'sortPriceDesc', compare: (a, b) => comparePrice(a, b, -1) },
+  hearts: { label: 'sortHearts', compare: (a, b) => (b.hearts ?? 0) - (a.hearts ?? 0) || (b.addedAt ?? 0) - (a.addedAt ?? 0) },
 }
 
 
@@ -77,6 +79,7 @@ export const StarIcon = ({ className }) => (
 /** Grande photo + vignettes ; toucher une vignette la choisit comme photo affichée dans la liste. */
 // Sans `onChooseCover` (liste d'un ami), toucher une vignette change seulement la grande photo.
 export function Photos({ photos: all, cover, crops = {}, title, onChooseCover, onCrop }) {
+  useLanguage()
   const [viewed, setViewed] = useState(null)
   // Les images qui ne se chargent pas (lien mort, site qui les bloque) sont retirées du choix.
   const [broken, setBroken] = useState([])
@@ -86,7 +89,7 @@ export function Photos({ photos: all, cover, crops = {}, title, onChooseCover, o
     return (
       <div className="flex h-28 flex-col items-center justify-center gap-1 rounded-xl bg-photo text-muted">
         <ImageIcon className="size-10" />
-        {broken.length > 0 && <span className="text-xs">Le site empêche d'afficher ses photos.</span>}
+        {broken.length > 0 && <span className="text-xs">{t('photosBlocked')}</span>}
       </div>
     )
   }
@@ -100,11 +103,11 @@ export function Photos({ photos: all, cover, crops = {}, title, onChooseCover, o
         {onCrop && (
         <button
           onClick={() => onCrop(current)}
-          aria-label="Recadrer cette photo"
+          aria-label={t('cropThis')}
           className="absolute right-2 bottom-2 flex h-9 items-center gap-1.5 rounded-full bg-night/75 px-3 text-sm text-ink backdrop-blur"
         >
           <CropIcon className="size-4" />
-          Recadrer
+          {t('crop')}
         </button>
         )}
       </div>
@@ -115,7 +118,7 @@ export function Photos({ photos: all, cover, crops = {}, title, onChooseCover, o
               <button
                 key={src}
                 onClick={() => choose(src)}
-                aria-label={`Photo ${i + 1}${src === current ? ', affichée dans la liste' : ''}`}
+                aria-label={t('photoN', { n: i + 1, current: src === current })}
                 aria-pressed={src === current}
                 className={`relative size-16 shrink-0 overflow-hidden rounded-lg border-2 bg-photo ${src === current ? 'border-gold' : 'border-transparent'}`}
               >
@@ -128,16 +131,14 @@ export function Photos({ photos: all, cover, crops = {}, title, onChooseCover, o
               </button>
             ))}
           </div>
-          {onChooseCover && <p className="m-0 text-xs text-muted">Touchez une photo pour l'afficher dans la liste.</p>}
+          {onChooseCover && <p className="m-0 text-xs text-muted">{t('chooseCoverHint')}</p>}
         </>
       )}
       {broken.length > 0 && (
-        <p className="m-0 text-xs text-muted">
-          {broken.length} photo{broken.length > 1 ? 's' : ''} du site impossible{broken.length > 1 ? 's' : ''} à afficher.
-        </p>
+        <p className="m-0 text-xs text-muted">{t('photosBroken', broken.length)}</p>
       )}
       {photos.length === 1 && onChooseCover && (
-        <p className="m-0 text-xs text-muted">Une seule photo trouvée : « Relire la page » pour en chercher d'autres.</p>
+        <p className="m-0 text-xs text-muted">{t('onlyOnePhoto')}</p>
       )}
     </div>
   )
@@ -165,9 +166,10 @@ export const EyeOffIcon = (p) => (
 )
 export const EyeIcon = (p) => <Icon {...p} d={<><path d="M2 12c1-2.5 5-7 10-7s9 4.5 10 7c-1 2.5-5 7-10 7S3 14.5 2 12Z" /><circle cx="12" cy="12" r="3" /></>} />
 
-/** Noms de ceux qui ont aimé : « Léa, Marc et 2 autres ». */
+/** Noms de ceux qui ont aimé : « Léa, Marc et 2 autres » (dans la langue choisie). */
 export function likersText(profiles) {
   const names = profiles.map((p) => p.display_name || `@${p.username}`)
-  if (names.length <= 2) return names.join(' et ')
-  return `${names.slice(0, 2).join(', ')} et ${names.length - 2} autre${names.length > 3 ? 's' : ''}`
+  const and = ` ${t('and')} `
+  if (names.length <= 2) return names.join(and)
+  return `${names.slice(0, 2).join(', ')}${and}${t('others', names.length - 2)}`
 }

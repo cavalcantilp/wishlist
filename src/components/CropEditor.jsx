@@ -1,12 +1,14 @@
 import { useEffect, useRef, useState } from 'react'
 import { DEFAULT_CROP, MAX_ZOOM, clampCrop, cropStyle, minZoom, pan } from '../lib/crop'
+import { useLanguage } from '../i18n'
 import { ProductImage } from './ProductImage'
 
 /**
  * Recadrage de la miniature : glisser pour déplacer, pincer (ou molette, ou − / +) pour zoomer.
  * Le cadre carré montre exactement ce qui apparaîtra dans la liste.
  */
-export function CropEditor({ src, crop, onSave, onCancel }) {
+export function CropEditor({ src, crop, onSave, onCancel, round = false }) {
+  const { t } = useLanguage()
   const start = crop?.ratio ? crop : null
   const [ratio, setRatio] = useState(start?.ratio ?? 0)
   const [view, setView] = useState(start ? clampCrop(start, start.ratio) : DEFAULT_CROP)
@@ -58,10 +60,10 @@ export function CropEditor({ src, crop, onSave, onCancel }) {
   const min = ratio ? minZoom(ratio) : 1
 
   return (
-    <div className="fixed inset-0 z-30 flex flex-col items-center justify-center gap-5 bg-night/95 px-6 py-[max(1.5rem,env(safe-area-inset-top))]" role="dialog" aria-label="Recadrer la photo">
+    <div className="fixed inset-0 z-30 flex flex-col items-center justify-center gap-5 bg-night/95 px-6 py-[max(1.5rem,env(safe-area-inset-top))]" role="dialog" aria-label={t('cropTitle')}>
       <div className="flex flex-col items-center gap-1 text-center">
-        <h2 className="m-0 font-display text-xl font-bold text-ink">Recadrer la photo</h2>
-        <p className="m-0 text-sm text-muted">Glissez pour déplacer, pincez pour zoomer.</p>
+        <h2 className="m-0 font-display text-xl font-bold text-ink">{t('cropTitle')}</h2>
+        <p className="m-0 text-sm text-muted">{t('cropHint')}</p>
       </div>
 
       <div
@@ -71,7 +73,7 @@ export function CropEditor({ src, crop, onSave, onCancel }) {
         onPointerUp={onPointerEnd}
         onPointerCancel={onPointerEnd}
         onWheel={(e) => step(Math.exp(-e.deltaY * 0.002))}
-        className="relative aspect-square w-[min(80vw,340px)] cursor-grab touch-none overflow-hidden rounded-[22%] border-2 border-gold bg-photo active:cursor-grabbing"
+        className={`relative aspect-square w-[min(80vw,340px)] cursor-grab touch-none overflow-hidden ${round ? 'rounded-full' : 'rounded-[22%]'} border-2 border-gold bg-photo active:cursor-grabbing`}
         data-testid="crop-frame"
       >
         <ProductImage
@@ -90,7 +92,7 @@ export function CropEditor({ src, crop, onSave, onCancel }) {
       </div>
 
       <div className="flex w-[min(80vw,340px)] items-center gap-3">
-        <button onClick={() => step(1 / 1.25)} aria-label="Dézoomer" className="flex size-11 shrink-0 items-center justify-center rounded-full border border-line text-2xl leading-none text-ink">
+        <button onClick={() => step(1 / 1.25)} aria-label={t('zoomOut')} className="flex size-11 shrink-0 items-center justify-center rounded-full border border-line text-2xl leading-none text-ink">
           −
         </button>
         <input
@@ -103,25 +105,25 @@ export function CropEditor({ src, crop, onSave, onCancel }) {
           onChange={(e) => zoomTo(Math.exp(Number(e.target.value)))}
           className="h-11 min-w-0 flex-1 accent-gold"
         />
-        <button onClick={() => step(1.25)} aria-label="Zoomer" className="flex size-11 shrink-0 items-center justify-center rounded-full border border-line text-2xl leading-none text-ink">
+        <button onClick={() => step(1.25)} aria-label={t('zoomIn')} className="flex size-11 shrink-0 items-center justify-center rounded-full border border-line text-2xl leading-none text-ink">
           +
         </button>
       </div>
 
       <button onClick={() => ratio && setView(clampCrop(DEFAULT_CROP, ratio))} className="h-9 px-3 text-sm text-muted underline-offset-4 active:underline">
-        Réinitialiser
+        {t('reset')}
       </button>
 
       <div className="flex w-[min(80vw,340px)] gap-2">
         <button onClick={onCancel} className="h-12 flex-1 rounded-xl border border-line text-ink">
-          Annuler
+          {t('cancel')}
         </button>
         <button
           disabled={!ratio}
           onClick={() => onSave({ src, ratio, ...view })}
           className="h-12 flex-1 rounded-xl bg-gold font-semibold text-night disabled:opacity-60"
         >
-          Enregistrer
+          {t('save')}
         </button>
       </div>
     </div>
