@@ -5,11 +5,13 @@ import { readProductData } from './lib/productData'
 import { useAuth } from './state/AuthContext'
 import { EMPTY_ITEM, useData } from './state/DataContext'
 import { DEFAULT_CATEGORIES, guessCategory, subcategoriesOf } from './lib/categories'
+import { imageList, isImageUrl } from './lib/images'
 import { useSync } from './state/SyncContext'
 
 const NEW_CATEGORY = '__new__'
 
 const SORTS = {
+  manual: { label: 'Mon ordre', compare: () => 0 },
   recent: { label: 'Plus récents', compare: (a, b) => (b.addedAt ?? 0) - (a.addedAt ?? 0) },
   priceAsc: { label: 'Prix croissant', compare: (a, b) => comparePrice(a, b, 1) },
   priceDesc: { label: 'Prix décroissant', compare: (a, b) => comparePrice(a, b, -1) },
@@ -48,6 +50,18 @@ const GALLERY_SELECTOR = [
   '[class*="product-gallery"] img',
   '[class*="product__media"] img',
   '[class*="product-image"] img',
+  '[class*="gallery"] img',
+  '[class*="carousel"] img',
+  '.swiper-slide img',
+].join(', ')
+
+// Liens vers les photos en grand (visionneuses type « swipebox », « fancybox », galerie WooCommerce).
+const ZOOM_LINK_SELECTOR = [
+  '[class*="gallery"] a[href]',
+  'a.swipebox',
+  'a[data-fancybox]',
+  'a[data-lightbox]',
+  'a[data-zoom-image]',
 ].join(', ')
 
 async function callMicrolink(url, extended) {
@@ -64,6 +78,8 @@ async function callMicrolink(url, extended) {
     rule('ldjson', 'selectorAll', 'script[type="application/ld+json"]', 'html')
     rule('ogimages', 'selectorAll', 'meta[property="og:image"]', 'content')
     rule('gallery', 'selectorAll', GALLERY_SELECTOR, 'src')
+    rule('zoom', 'selectorAll', ZOOM_LINK_SELECTOR, 'href')
+    rule('large', 'selectorAll', '[data-large_image]', 'data-large_image')
     rule('details', 'selector', DESCRIPTION_SELECTOR, 'text')
   }
   const res = await fetch(api, { signal: AbortSignal.timeout(20000) })
@@ -74,15 +90,6 @@ async function callMicrolink(url, extended) {
 
 const asList = (value) => [].concat(value ?? []).flat()
 
-function imageList(...sources) {
-  const seen = new Set()
-  return sources
-    .flatMap(asList)
-    .map((img) => (typeof img === 'string' ? img : img?.url ?? ''))
-    .filter((src) => /^https?:\/\//.test(src) && !/\.svg(\?|$)/i.test(src))
-    .filter((src) => !seen.has(src) && seen.add(src))
-    .slice(0, 12)
-}
 
 async function fetchMetadata(url) {
   let d
@@ -104,7 +111,7 @@ async function fetchMetadata(url) {
     material: product.material || fromText(readMaterial),
     origin: product.origin || fromText(readOrigin),
     site: new URL(url).hostname.replace(/^www\./, ''),
-    photos: imageList(product.photos, d.ogimages, d.image, d.gallery),
+    photos: imageList(product.photos, d.ogimages, asList(d.zoom).filter(isImageUrl), d.large, d.gallery, d.image),
     // Textes qui servent à deviner catégorie et sous-catégorie (non enregistrés avec l'article).
     clues: { title: d.title || product.title || '', url, breadcrumb: product.category || '', description: texts.join(' ') },
   }
@@ -173,6 +180,11 @@ function Hearts({ count, onChange }) {
   )
 }
 
+const GripIcon = ({ className }) => (
+  <svg viewBox="0 0 24 24" className={className} fill="currentColor" aria-hidden="true">
+    {[6, 12, 18].map((y) => [9, 15].map((x) => <circle key={`${x}-${y}`} cx={x} cy={y} r="1.5" />))}
+  </svg>
+)
 const UserIcon = (p) => <Icon {...p} d={<><circle cx="12" cy="8" r="4" /><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6" /></>} />
 
 const ImageIcon = (p) => (
@@ -246,7 +258,11 @@ const StarIcon = ({ className }) => (
 )
 
 /** Grande photo + vignettes ; toucher une vignette la choisit comme photo affichée dans la liste. */
-function Photos({ photos, cover, title, onChooseCover }) {
+function Photos({ photos: all, cover, title, onChooseCover }) {
+  // Les images qui ne se chargent pas (lien mort, site qui les bloque) sont retirées du choix.
+  const [broken, setBroken] = useState([])
+  const photos = all.filter((src) => !broken.includes(src))
+  const markBroken = (src) => setBroken((list) => (list.includes(src) ? list : [...list, src]))
   if (!photos.length) {
     return (
       <div className="flex h-28 items-center justify-center rounded-xl bg-photo text-muted">
@@ -257,7 +273,7 @@ function Photos({ photos, cover, title, onChooseCover }) {
   const current = photos.includes(cover) ? cover : photos[0]
   return (
     <div className="flex flex-col gap-2">
-      <img src={current} alt={title} className="aspect-[4/3] w-full rounded-xl bg-photo object-contain" />
+      <img src={current} alt={title} onError={() => markBroken(current)} className="aspect-[4/3] w-full rounded-xl bg-photo object-contain" />
       {photos.length > 1 && (
         <>
           <div className="no-scrollbar flex gap-2 overflow-x-auto">
@@ -269,7 +285,7 @@ function Photos({ photos, cover, title, onChooseCover }) {
                 aria-pressed={src === current}
                 className={`relative size-16 shrink-0 overflow-hidden rounded-lg border-2 bg-photo ${src === current ? 'border-gold' : 'border-transparent'}`}
               >
-                <img src={src} alt="" className="size-full object-cover" loading="lazy" />
+                <img src={src} alt="" onError={() => markBroken(src)} className="pointer-events-none size-full object-cover" />
                 {src === current && (
                   <span className="absolute top-1 right-1 flex size-5 items-center justify-center rounded-full bg-night/80">
                     <StarIcon className="size-3 text-gold" />
@@ -280,6 +296,9 @@ function Photos({ photos, cover, title, onChooseCover }) {
           </div>
           <p className="m-0 text-xs text-muted">Touchez une photo pour l'afficher dans la liste.</p>
         </>
+      )}
+      {photos.length === 1 && (
+        <p className="m-0 text-xs text-muted">Une seule photo trouvée : « Relire la page » pour en chercher d'autres.</p>
       )}
     </div>
   )
@@ -295,18 +314,20 @@ function Spec({ label, value }) {
   )
 }
 
-function ItemRow({ item, open, onToggle, onUpdate, onDelete }) {
+function ItemRow({ item, open, onToggle, onUpdate, onDelete, drag }) {
   const [editing, setEditing] = useState(false)
   const [refreshing, setRefreshing] = useState(false)
   const [refreshMessage, setRefreshMessage] = useState('')
-  const thumb = item.photos.includes(item.cover) ? item.cover : item.photos[0]
+  // Vignette : la photo choisie, sinon la première qui se charge.
+  const [brokenThumbs, setBrokenThumbs] = useState([])
+  const thumb = [item.cover, ...item.photos].find((src) => src && item.photos.includes(src) && !brokenThumbs.includes(src))
 
   const refresh = async () => {
     setRefreshing(true)
     setRefreshMessage('')
     try {
       const merged = mergeFetched(item, await fetchMetadata(item.url))
-      const added = merged.photos.length - item.photos.length
+      const added = merged.photos.filter((src) => !item.photos.includes(src)).length
       onUpdate(merged)
       setRefreshMessage(added > 0 ? `${added} photo${added > 1 ? 's' : ''} ajoutée${added > 1 ? 's' : ''}.` : 'Page relue : rien de nouveau.')
     } catch {
@@ -316,15 +337,33 @@ function ItemRow({ item, open, onToggle, onUpdate, onDelete }) {
   }
 
   return (
-    <li className={`overflow-hidden rounded-2xl border border-line/60 bg-surface transition-opacity ${item.bought && !open ? 'opacity-55' : ''}`}>
+    <li
+      data-id={item.id}
+      style={drag?.style}
+      className={`relative overflow-hidden rounded-2xl border bg-surface ${drag?.dragging ? 'z-10 border-gold shadow-2xl shadow-night' : 'border-line/60'} ${item.bought && !open && !drag?.dragging ? 'opacity-55' : ''}`}
+    >
       <div className="flex items-center pr-1">
+      {drag && (
+        <span
+          {...drag.handle}
+          role="button"
+          aria-label="Déplacer l'article (glisser)"
+          className="flex h-[76px] w-8 shrink-0 cursor-grab touch-none items-center justify-center self-start text-muted active:text-gold"
+        >
+          <GripIcon className="size-5" />
+        </span>
+      )}
       <button
         onClick={onToggle}
         aria-expanded={open}
-        className="flex min-h-[76px] min-w-0 flex-1 items-center gap-3.5 py-3 pl-3.5 text-left active:bg-photo/50"
+        className={`flex min-h-[76px] min-w-0 flex-1 items-center gap-3.5 py-3 text-left active:bg-photo/50 ${drag ? 'pl-0' : 'pl-3.5'}`}
       >
         <div className="flex size-13 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-photo text-muted">
-          {thumb ? <img src={thumb} alt="" className="size-full object-cover" /> : <ImageIcon className="size-6" />}
+          {thumb ? (
+            <img src={thumb} alt="" onError={() => setBrokenThumbs((list) => [...list, thumb])} className="size-full object-cover" />
+          ) : (
+            <ImageIcon className="size-6" />
+          )}
         </div>
         <div className="flex min-w-0 flex-1 flex-col">
           {item.brand && <span className="truncate text-[11px] font-medium uppercase tracking-wider text-muted">{item.brand}</span>}
@@ -444,7 +483,7 @@ function AccountPanel({ onClose }) {
 }
 
 export default function App() {
-  const { items, addItem: saveItem, updateItem, deleteItem } = useData()
+  const { items, addItem: saveItem, updateItem, deleteItem, moveItem } = useData()
   const { status } = useSync()
   const [accountOpen, setAccountOpen] = useState(false)
   const [url, setUrl] = useState('')
@@ -529,10 +568,15 @@ export default function App() {
       metadataFor(cleanUrl).then((meta) => suggest(meta.clues)).catch(() => {})
     }
   }
-  const [sort, setSort] = useState(() => localStorage.getItem('wishlist.sort') || 'recent')
+  const [sort, setSort] = useState(() => {
+    const saved = localStorage.getItem('wishlist.sort.v2')
+    return SORTS[saved] ? saved : 'manual'
+  })
+  const [dragging, setDragging] = useState(null)
+  const listRef = useRef(null)
 
   useEffect(() => {
-    localStorage.setItem('wishlist.sort', sort)
+    localStorage.setItem('wishlist.sort.v2', sort)
   }, [sort])
 
   const addItem = async (e) => {
@@ -599,6 +643,51 @@ export default function App() {
   const addSubcategories = category && category !== NEW_CATEGORY ? subcategoryOptions(category) : []
   const shown = items.filter(matches).slice().sort(SORTS[sort].compare)
   const total = items.filter((i) => !i.bought).reduce((sum, i) => sum + toNumber(i.price), 0)
+
+  /* ---- Glisser-déposer (« Mon ordre ») : on attrape la poignée à gauche d'un article. ---- */
+  const GAP = 12
+  const startDrag = (id) => (e) => {
+    if (e.button > 0) return
+    e.preventDefault()
+    e.currentTarget.setPointerCapture(e.pointerId)
+    const rows = [...listRef.current.querySelectorAll(':scope > li')].map((li) => {
+      const r = li.getBoundingClientRect()
+      return { id: li.dataset.id, top: r.top + window.scrollY, height: r.height }
+    })
+    const from = rows.findIndex((r) => r.id === id)
+    setDragging({ id, rows, from, to: from, startY: e.clientY + window.scrollY, dy: 0 })
+  }
+  const moveDrag = (e) => {
+    if (!dragging) return
+    // Défilement automatique près des bords de l'écran.
+    if (e.clientY < 90) window.scrollBy(0, -14)
+    else if (e.clientY > window.innerHeight - 90) window.scrollBy(0, 14)
+    const dy = e.clientY + window.scrollY - dragging.startY
+    const self = dragging.rows[dragging.from]
+    const center = self.top + self.height / 2 + dy
+    const others = dragging.rows.filter((r) => r.id !== dragging.id)
+    const to = others.filter((r) => r.top + r.height / 2 < center).length
+    setDragging({ ...dragging, dy, to })
+  }
+  const endDrag = () => {
+    if (!dragging) return
+    const { id, rows, from, to } = dragging
+    setDragging(null)
+    if (to === from) return
+    const others = rows.filter((r) => r.id !== id)
+    if (to < others.length) moveItem(id, others[to].id, false)
+    else moveItem(id, others[others.length - 1].id, true)
+  }
+  const dragFor = (item, index) => {
+    if (sort !== 'manual' || shown.length < 2) return undefined
+    const handle = { onPointerDown: startDrag(item.id), onPointerMove: moveDrag, onPointerUp: endDrag, onPointerCancel: endDrag }
+    if (!dragging) return { handle }
+    const { from, to, dy, rows } = dragging
+    if (item.id === dragging.id) return { handle, dragging: true, style: { transform: `translateY(${dy}px)` } }
+    const shift = rows[from].height + GAP
+    const offset = from < to && index > from && index <= to ? -shift : to <= index && index < from ? shift : 0
+    return { handle, style: { transform: `translateY(${offset}px)`, transition: 'transform 150ms ease' } }
+  }
 
   return (
     <div className="mx-auto flex min-h-dvh max-w-xl flex-col bg-night font-sans text-ink">
@@ -762,8 +851,8 @@ export default function App() {
             <p className="m-0 font-serif text-sm italic text-muted">« Collez le lien d'un article pour lui trouver sa place. »</p>
           </div>
         ) : (
-          <ul className="m-0 flex list-none flex-col gap-3 p-0">
-            {shown.map((item) => (
+          <ul ref={listRef} className="m-0 flex list-none flex-col gap-3 p-0">
+            {shown.map((item, index) => (
               <ItemRow
                 key={item.id}
                 item={item}
@@ -771,6 +860,7 @@ export default function App() {
                 onToggle={() => setOpenId(openId === item.id ? null : item.id)}
                 onUpdate={updateItem}
                 onDelete={deleteItem}
+                drag={dragFor(item, index)}
               />
             ))}
           </ul>

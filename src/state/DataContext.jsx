@@ -38,6 +38,20 @@ export function DataProvider({ children }) {
   const addItem = useCallback((item) => setItems((prev) => [item, ...prev]), [])
   const updateItem = useCallback((updated) => setItems((prev) => prev.map((i) => (i.id === updated.id ? updated : i))), [])
   const deleteItem = useCallback((id) => setItems((prev) => prev.filter((i) => i.id !== id)), [])
+  /** Déplace un article juste avant (ou après) un autre : l'ordre du tableau est « Mon ordre ». */
+  const moveItem = useCallback(
+    (id, targetId, after = false) =>
+      setItems((prev) => {
+        const moving = prev.find((i) => i.id === id)
+        if (!moving || id === targetId) return prev
+        const rest = prev.filter((i) => i.id !== id)
+        const at = rest.findIndex((i) => i.id === targetId)
+        if (at < 0) return prev
+        rest.splice(after ? at + 1 : at, 0, moving)
+        return rest
+      }),
+    [],
+  )
 
   /** Remplace les données locales par celles du cloud ; renvoie `false` si elles sont illisibles. */
   const importData = useCallback((data) => {
@@ -49,8 +63,8 @@ export function DataProvider({ children }) {
   const snapshot = useMemo(() => ({ version: 1, items }), [items])
 
   const value = useMemo(
-    () => ({ items, snapshot, addItem, updateItem, deleteItem, importData }),
-    [items, snapshot, addItem, updateItem, deleteItem, importData],
+    () => ({ items, snapshot, addItem, updateItem, deleteItem, moveItem, importData }),
+    [items, snapshot, addItem, updateItem, deleteItem, moveItem, importData],
   )
 
   return <DataContext.Provider value={value}>{children}</DataContext.Provider>
