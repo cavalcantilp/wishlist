@@ -173,3 +173,8 @@ export function likersText(profiles) {
   if (names.length <= 2) return names.join(and)
   return `${names.slice(0, 2).join(', ')}${and}${t('others', names.length - 2)}`
 }
+
+/** « Je l'offre » : paquet cadeau. */
+export const GiftIcon = (p) => (
+  <Icon {...p} d={<><rect x="3.5" y="8" width="17" height="4" rx="1" /><path d="M5 12v7.5a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V12M12 8v12.5" /><path d="M12 8c-1.5-3.5-5.5-4-5.5-1.5S10 8 12 8Zm0 0c1.5-3.5 5.5-4 5.5-1.5S14 8 12 8Z" /></>} />
+)

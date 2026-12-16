@@ -368,12 +368,22 @@ function ItemRow({ item, open, onToggle, onUpdate, onDelete, drag, likers = [], 
                 <span className="text-xs">{likers.length}</span>
               </span>
             )}
-            {hiddenFromFriends && <EyeOffIcon className="size-4" />}
           </span>
         </div>
       </button>
+      {/* Œil : montrer ou masquer l'article à mes amis, directement depuis la liste. */}
+      <button
+        onClick={() => onUpdate({ ...item, hidden: !item.hidden })}
+        disabled={categoryHidden}
+        aria-pressed={hiddenFromFriends}
+        aria-label={categoryHidden ? t('hiddenByCategory') : item.hidden ? t('showToFriends') : t('hideFromFriends')}
+        title={categoryHidden ? t('hiddenByCategory') : item.hidden ? t('showToFriends') : t('hideFromFriends')}
+        className="flex size-10 shrink-0 items-center justify-center rounded-xl active:scale-95 disabled:opacity-60"
+      >
+        {hiddenFromFriends ? <EyeOffIcon className={`size-5 ${categoryHidden ? 'text-muted' : 'text-gold'}`} /> : <EyeIcon className="size-5 text-muted" />}
+      </button>
       <Hearts count={item.hearts ?? 0} onChange={(hearts) => onUpdate({ ...item, hearts })} />
-      <button onClick={onToggle} aria-label={open ? t('collapse') : t('expand')} className="flex size-11 shrink-0 items-center justify-center">
+      <button onClick={onToggle} aria-label={open ? t('collapse') : t('expand')} className="flex h-11 w-8 shrink-0 items-center justify-center">
         <ChevronIcon className={`size-5 text-muted transition-transform duration-200 ${open ? 'rotate-180' : ''}`} />
       </button>
       </div>
@@ -421,14 +431,12 @@ function ItemRow({ item, open, onToggle, onUpdate, onDelete, drag, likers = [], 
                   {t('likedBy', likersText(likers))}
                 </p>
               )}
-              <button
-                onClick={() => onUpdate({ ...item, hidden: !item.hidden })}
-                disabled={categoryHidden}
-                className="flex h-10 items-center gap-2 self-start rounded-xl px-1 text-sm text-muted disabled:opacity-70"
-              >
-                {hiddenFromFriends ? <EyeOffIcon className="size-4" /> : <EyeIcon className="size-4 text-gold" />}
-                {categoryHidden ? t('hiddenByCategory') : item.hidden ? t('hiddenTapToShow') : t('visibleTapToHide')}
-              </button>
+              {hiddenFromFriends && (
+                <p className="m-0 flex items-center gap-1.5 text-sm text-muted">
+                  <EyeOffIcon className="size-4" />
+                  {categoryHidden ? t('hiddenByCategory') : t('hideFromFriends')}
+                </p>
+              )}
               <div className="flex gap-2">
                 <button
                   onClick={() => onUpdate({ ...item, bought: !item.bought })}
@@ -474,17 +482,13 @@ function ItemRow({ item, open, onToggle, onUpdate, onDelete, drag, likers = [], 
 
 const SYNC_LABELS = { idle: 'syncIdle', syncing: 'syncSyncing', synced: 'syncSynced', error: 'syncError' }
 
-function AccountPanel({ onClose, categories }) {
+function AccountPanel({ onClose }) {
   const { user, signOut } = useAuth()
   const { status, syncNow } = useSync()
   const { settings, updateSettings } = useData()
   const { profile } = useSocial()
-  const { t, tc } = useLanguage()
+  const { t } = useLanguage()
   const [editingProfile, setEditingProfile] = useState(false)
-  const toggleCategory = (c) =>
-    updateSettings({
-      hiddenCategories: settings.hiddenCategories.includes(c) ? settings.hiddenCategories.filter((x) => x !== c) : [...settings.hiddenCategories, c],
-    })
   return (
     <div className="fixed inset-0 z-20 flex items-end justify-center bg-night/70" onClick={onClose}>
       <div
@@ -532,27 +536,6 @@ function AccountPanel({ onClose, categories }) {
               className="size-5 accent-gold"
             />
           </label>
-          {categories.length > 0 && (
-            <div className="flex flex-col gap-2">
-              <span className="text-sm text-ink">{t('visibleCategories')}</span>
-              <div className="flex flex-wrap gap-2">
-                {categories.map((c) => {
-                  const hidden = settings.hiddenCategories.includes(c)
-                  return (
-                    <button
-                      key={c}
-                      onClick={() => toggleCategory(c)}
-                      aria-pressed={!hidden}
-                      className={`flex h-9 items-center gap-1.5 rounded-full border px-3 text-sm ${hidden ? 'border-line text-muted line-through' : 'border-gold text-gold'}`}
-                    >
-                      {hidden ? <EyeOffIcon className="size-4" /> : <EyeIcon className="size-4" />}
-                      {tc(c)}
-                    </button>
-                  )
-                })}
-              </div>
-            </div>
-          )}
         </section>
         <div className="flex items-center gap-2 text-sm">
           <span className={`size-2 rounded-full ${status === 'error' ? 'bg-red-400' : status === 'synced' ? 'bg-gold' : 'bg-muted'}`} />
@@ -576,7 +559,11 @@ function AccountPanel({ onClose, categories }) {
 }
 
 export default function App() {
-  const { items, settings, addItem: saveItem, updateItem, deleteItem, moveItem } = useData()
+  const { items, settings, updateSettings, addItem: saveItem, updateItem, deleteItem, moveItem } = useData()
+  const toggleHiddenCategory = (c) =>
+    updateSettings({
+      hiddenCategories: settings.hiddenCategories.includes(c) ? settings.hiddenCategories.filter((x) => x !== c) : [...settings.hiddenCategories, c],
+    })
   const { status } = useSync()
   const { myLikes, incoming, invite, unread } = useSocial()
   const { t, tc } = useLanguage()
@@ -948,7 +935,10 @@ export default function App() {
                   ) : c === ALL ? (
                     t('all')
                   ) : (
-                    tc(c)
+                    <>
+                      {settings.hiddenCategories.includes(c) && <EyeOffIcon className="size-4" />}
+                      {tc(c)}
+                    </>
                   )}
                 </button>
               ))}
@@ -966,6 +956,25 @@ export default function App() {
                   </button>
                 ))}
               </div>
+            )}
+            {activeFilter !== ALL && activeFilter !== FAVORITES && (
+              <button
+                onClick={() => toggleHiddenCategory(activeFilter)}
+                aria-pressed={settings.hiddenCategories.includes(activeFilter)}
+                className="flex min-h-9 flex-wrap items-center gap-x-2 gap-y-0.5 self-start rounded-xl text-left text-sm text-muted"
+              >
+                {settings.hiddenCategories.includes(activeFilter) ? (
+                  <>
+                    <EyeOffIcon className="size-5 text-gold" />
+                    {t('categoryHidden')} · <span className="text-ink underline underline-offset-4">{t('showToFriends')}</span>
+                  </>
+                ) : (
+                  <>
+                    <EyeIcon className="size-5" />
+                    {t('categoryVisible')} · <span className="text-ink underline underline-offset-4">{t('hideFromFriends')}</span>
+                  </>
+                )}
+              </button>
             )}
             <div className="flex items-center justify-between gap-2 text-sm text-muted">
               <span>{t('itemsCount', shown.length)}</span>
@@ -1045,7 +1054,7 @@ export default function App() {
           </button>
         ))}
       </nav>
-      {accountOpen && <AccountPanel categories={allCategories} onClose={() => setAccountOpen(false)} />}
+      {accountOpen && <AccountPanel onClose={() => setAccountOpen(false)} />}
       {notificationsOpen && (
         <NotificationsPanel
           onClose={() => setNotificationsOpen(false)}

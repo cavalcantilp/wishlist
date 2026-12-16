@@ -2,12 +2,12 @@ import { useCallback, useEffect, useState } from 'react'
 import { currentLocale, useLanguage } from '../../i18n'
 import { useSocial } from '../../state/SocialContext'
 import { CroppedImage } from '../ProductImage'
-import { ChevronIcon, HeartShape, ImageIcon, LinkIcon, Photos, SORTS, Spec, ThumbIcon, formatPrice, likersText } from '../shared'
+import { ChevronIcon, GiftIcon, HeartShape, ImageIcon, LinkIcon, Photos, SORTS, Spec, ThumbIcon, formatPrice, likersText } from '../shared'
 import { Avatar, displayName } from './Avatar'
 
 const FRIEND_SORTS = { ...SORTS, manual: { ...SORTS.manual, label: 'sortFriend' } }
 
-function FriendItem({ item, open, onToggle, likers, liked, onLike }) {
+function FriendItem({ item, open, onToggle, likers, liked, onLike, gift, friendName, onGift }) {
   const { t, tc } = useLanguage()
   const thumb = [item.cover, ...(item.photos ?? [])].find((src) => src && item.photos?.includes(src))
   return (
@@ -26,6 +26,12 @@ function FriendItem({ item, open, onToggle, likers, liked, onLike }) {
                 <span className="flex items-center gap-0.5 text-gold" title={t('friendHearts', item.hearts)}>
                   <HeartShape filled className="size-3.5" />
                   {item.hearts > 1 && <span className="text-xs">{item.hearts}</span>}
+                </span>
+              )}
+              {gift?.label && (
+                <span className={`flex items-center gap-1 text-xs ${gift.mine ? 'text-gold' : 'text-muted'}`} title={gift.label}>
+                  <GiftIcon className="size-4" />
+                  <span className="truncate">{gift.mine ? t('giftByYou') : ''}</span>
                 </span>
               )}
             </span>
@@ -62,6 +68,31 @@ function FriendItem({ item, open, onToggle, likers, liked, onLike }) {
               {t('likedBy', likersText(likers))}
             </p>
           )}
+          {/* Je l'offre : visible des amis seulement, jamais du propriétaire de la liste. */}
+          {!item.bought && (
+          <div className="flex flex-col gap-1.5">
+            {gift?.label && !gift.mine ? (
+              <p className="m-0 flex h-11 items-center justify-center gap-2 rounded-xl border border-line text-sm text-muted">
+                <GiftIcon className="size-5" />
+                {gift.label}
+              </p>
+            ) : (
+              <button
+                onClick={onGift}
+                aria-pressed={Boolean(gift?.mine)}
+                className={`flex h-11 items-center justify-center gap-2 rounded-xl border text-sm font-semibold ${gift?.mine ? 'border-gold bg-gold text-night' : 'border-gold text-gold'}`}
+              >
+                <GiftIcon className="size-5" />
+                {gift?.mine ? `${t('giftByYou')} · ${t('cancelGift')}` : t('giveIt')}
+              </button>
+            )}
+            {gift?.error ? (
+              <p className="m-0 text-center text-xs text-red-300">{gift.error}</p>
+            ) : (
+              <p className="m-0 text-center text-xs text-muted">{t('giftSecret', friendName)}</p>
+            )}
+          </div>
+          )}
           {item.url && (
             <a href={item.url} target="_blank" rel="noreferrer" className="flex h-11 items-center justify-center gap-1.5 rounded-xl border border-line text-sm font-medium text-ink">
               <LinkIcon className="size-4" />
@@ -76,18 +107,19 @@ function FriendItem({ item, open, onToggle, likers, liked, onLike }) {
 
 /** Liste d'un ami, en lecture seule, avec les « J'aime ». */
 export function FriendWishlist({ link, onBack }) {
-  const { me, profile, friends, friendList, toggleLike, removeLink } = useSocial()
+  const { me, profile, friends, friendList, toggleLike, toggleGift, removeLink } = useSocial()
   const { t, tc } = useLanguage()
   const friend = link.profile
-  const [state, setState] = useState({ loading: true, error: '', items: [], likes: [] })
+  const [state, setState] = useState({ loading: true, error: '', items: [], likes: [], gifts: [] })
+  const [giftError, setGiftError] = useState(null) // { itemId, text }
   const [openId, setOpenId] = useState(null)
   const [filter, setFilter] = useState('')
   const [sort, setSort] = useState('manual')
 
   const load = useCallback(async () => {
     try {
-      const { items, likes } = await friendList(link.other)
-      setState({ loading: false, error: '', items, likes })
+      const { items, likes, gifts } = await friendList(link.other)
+      setState({ loading: false, error: '', items, likes, gifts })
     } catch (error) {
       setState((s) => ({ ...s, loading: false, error: error.message }))
     }
@@ -116,6 +148,28 @@ export function FriendWishlist({ link, onBack }) {
       likes: liked ? s.likes.filter((l) => !(l.item_id === itemId && l.liker === me)) : [...s.likes, { item_id: itemId, liker: me }],
     }))
     if (!(await toggleLike(link.other, itemId, liked))) setState((s) => ({ ...s, likes: before }))
+  }
+
+  const giftOf = (itemId) => {
+    const g = state.gifts.find((x) => x.item_id === itemId)
+    const error = giftError?.itemId === itemId ? giftError.text : ''
+    if (!g) return error ? { error } : null
+    if (g.giver === me) return { mine: true, label: t('giftByYou'), error }
+    const giver = friends.find((f) => f.other === g.giver)?.profile
+    return { mine: false, label: giver ? t('giftBy', displayName(giver) || `@${giver.username}`) : t('giftByFriend'), error }
+  }
+
+  const gift = async (itemId) => {
+    const mine = state.gifts.some((g) => g.item_id === itemId && g.giver === me)
+    const before = state.gifts
+    setGiftError(null)
+    setState((s) => ({ ...s, gifts: mine ? s.gifts.filter((g) => g.item_id !== itemId) : [...s.gifts, { item_id: itemId, giver: me }] }))
+    const { ok, taken } = await toggleGift(link.other, itemId, mine)
+    if (ok) return
+    // Refusé (un autre ami vient de le réserver, ou réseau) : on revient à l'état du serveur.
+    setState((s) => ({ ...s, gifts: before }))
+    if (taken) setGiftError({ itemId, text: t('giftTaken') })
+    void load()
   }
 
   const categories = [...new Set(state.items.map((i) => i.category).filter(Boolean))].sort((a, b) => tc(a).localeCompare(tc(b), currentLocale()))
@@ -182,6 +236,9 @@ export function FriendWishlist({ link, onBack }) {
               likers={likersOf(item.id)}
               liked={state.likes.some((l) => l.item_id === item.id && l.liker === me)}
               onLike={() => void like(item.id)}
+              gift={giftOf(item.id)}
+              friendName={displayName(friend)}
+              onGift={() => void gift(item.id)}
             />
           ))}
         </ul>

@@ -244,12 +244,13 @@ export function SocialProvider({ children }) {
   }, [])
 
   const friendList = useCallback(async (friendId) => {
-    const [{ data, error }, { data: likes }] = await Promise.all([
+    const [{ data, error }, { data: likes }, { data: gifts }] = await Promise.all([
       supabase.rpc('wishlist_friend_list', { p_friend: friendId }),
       supabase.from('wishlist_likes').select('item_id, liker').eq('owner', friendId),
+      supabase.from('wishlist_gifts').select('item_id, giver').eq('owner', friendId),
     ])
     if (error) throw new Error(errorText(error))
-    return { items: data?.items ?? [], likes: likes ?? [] }
+    return { items: data?.items ?? [], likes: likes ?? [], gifts: gifts ?? [] }
   }, [])
 
   const toggleLike = useCallback(
@@ -259,6 +260,17 @@ export function SocialProvider({ children }) {
         : await supabase.from('wishlist_likes').insert({ owner, item_id: itemId })
       if (!error && !liked) void notifyLike(owner, itemId)
       return !error
+    },
+    [me],
+  )
+
+  /** « Je l'offre » : réserver (ou libérer) l'article d'un ami. `taken` : un autre ami l'a réservé juste avant. */
+  const toggleGift = useCallback(
+    async (owner, itemId, mine) => {
+      const { error } = mine
+        ? await supabase.from('wishlist_gifts').delete().match({ owner, item_id: itemId, giver: me })
+        : await supabase.from('wishlist_gifts').insert({ owner, item_id: itemId })
+      return { ok: !error, taken: error?.code === '23505' }
     },
     [me],
   )
@@ -294,10 +306,11 @@ export function SocialProvider({ children }) {
       search,
       friendList,
       toggleLike,
+      toggleGift,
       invite,
       clearInvite,
     }
-  }, [me, profile, profileError, saveProfile, links, myLikes, likeEvents, seenAt, markSeen, pushOn, setPush, uploadAvatar, removeAvatar, refresh, requestFriend, acceptFriend, removeLink, search, friendList, toggleLike, invite, clearInvite])
+  }, [me, profile, profileError, saveProfile, links, myLikes, likeEvents, seenAt, markSeen, pushOn, setPush, uploadAvatar, removeAvatar, refresh, requestFriend, acceptFriend, removeLink, search, friendList, toggleLike, toggleGift, invite, clearInvite])
 
   return <SocialContext.Provider value={value}>{children}</SocialContext.Provider>
 }

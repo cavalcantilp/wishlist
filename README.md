@@ -39,3 +39,9 @@ Chaque push sur `main` déploie automatiquement sur GitHub Pages.
 - **Photo de profil** : choisie dans « Mon compte », recadrée en rond, envoyée dans le stockage `wishlist-avatars`.
 - **Langues** : PT BR, EN, FR, ES, IT (textes dans `src/i18n/`). Les catégories proposées restent enregistrées en français
   et sont seulement affichées traduites.
+
+## Masquer et « Je l'offre »
+
+- **Masquer à mes amis** : l'œil de chaque article dans « Ma liste » ; pour une catégorie entière, l'œil sous ses filtres.
+- **Je l'offre** : dans la liste d'un ami, on réserve un article pour l'offrir (table `wishlist_gifts`, un seul ami par article).
+  Les autres amis voient qu'il est pris ; le propriétaire de la liste ne le voit jamais.
