@@ -11,7 +11,7 @@ function FriendItem({ item, open, onToggle, likers, liked, onLike, gift, friendN
   const { t, tc } = useLanguage()
   const thumb = [item.cover, ...(item.photos ?? [])].find((src) => src && item.photos?.includes(src))
   return (
-    <li className={`overflow-hidden rounded-2xl border border-line/60 bg-surface ${item.bought && !open ? 'opacity-55' : ''}`}>
+    <li data-id={item.id} className={`overflow-hidden rounded-2xl border border-line/60 bg-surface ${item.bought && !open ? 'opacity-55' : ''}`}>
       <div className="flex items-center pr-1">
         <button onClick={onToggle} aria-expanded={open} className="flex min-h-[76px] min-w-0 flex-1 items-center gap-3.5 py-3 pl-3.5 text-left active:bg-photo/50">
           <div className="relative flex size-13 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-photo text-muted">
@@ -112,7 +112,8 @@ export function FriendWishlist({ link, onBack }) {
   const friend = link.profile
   const [state, setState] = useState({ loading: true, error: '', items: [], likes: [], gifts: [] })
   const [giftError, setGiftError] = useState(null) // { itemId, text }
-  const [openId, setOpenId] = useState(null)
+  // Ouvert depuis « Les cadeaux que j'offre » : l'article concerné est déplié.
+  const [openId, setOpenId] = useState(link.openItemId ?? null)
   const [filter, setFilter] = useState('')
   const [sort, setSort] = useState('manual')
 
@@ -120,10 +121,13 @@ export function FriendWishlist({ link, onBack }) {
     try {
       const { items, likes, gifts } = await friendList(link.other)
       setState({ loading: false, error: '', items, likes, gifts })
+      if (link.openItemId) {
+        setTimeout(() => document.querySelector(`li[data-id="${CSS.escape(link.openItemId)}"]`)?.scrollIntoView({ block: 'center', behavior: 'smooth' }), 50)
+      }
     } catch (error) {
       setState((s) => ({ ...s, loading: false, error: error.message }))
     }
-  }, [friendList, link.other])
+  }, [friendList, link.other, link.openItemId])
 
   useEffect(() => {
     const start = setTimeout(() => void load(), 0)

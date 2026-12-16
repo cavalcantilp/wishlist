@@ -6,6 +6,11 @@ const s = (n) => (n > 1 ? 's' : '')
 
 export const STRINGS = {
   fr: {
+    myGifts: "Les cadeaux que j'offre",
+    giftFor: (name) => `Pour ${name}`,
+    giftUnavailable: 'Plus visible dans sa liste',
+    giftBoughtByOwner: (name) => `Déjà acheté par ${name}`,
+    total: 'Total',
     deletePhoto: 'Supprimer la photo',
     confirmDeletePhoto: 'Supprimer cette photo ?',
     whatFriendsSeeHint: "Toute votre liste, sauf vos notes et ce que vous masquez : touchez l'œil d'un article dans votre liste, ou choisissez une catégorie dans les filtres pour la masquer entière.",
@@ -194,6 +199,11 @@ export const STRINGS = {
   },
 
   en: {
+    myGifts: "Gifts I'm giving",
+    giftFor: (name) => `For ${name}`,
+    giftUnavailable: 'No longer visible on their list',
+    giftBoughtByOwner: (name) => `Already bought by ${name}`,
+    total: 'Total',
     deletePhoto: 'Delete photo',
     confirmDeletePhoto: 'Delete this photo?',
     whatFriendsSeeHint: 'Your whole list, except your notes and what you hide: tap an item’s eye in your list, or pick a category in the filters to hide all of it.',
@@ -382,6 +392,11 @@ export const STRINGS = {
   },
 
   br: {
+    myGifts: 'Presentes que vou dar',
+    giftFor: (name) => `Para ${name}`,
+    giftUnavailable: 'Não aparece mais na lista',
+    giftBoughtByOwner: (name) => `Já comprado por ${name}`,
+    total: 'Total',
     deletePhoto: 'Excluir a foto',
     confirmDeletePhoto: 'Excluir esta foto?',
     whatFriendsSeeHint: 'Toda a sua lista, exceto suas notas e o que você ocultar: toque no olho de um item na sua lista, ou escolha uma categoria nos filtros para ocultá-la inteira.',
@@ -570,6 +585,11 @@ export const STRINGS = {
   },
 
   es: {
+    myGifts: 'Regalos que hago',
+    giftFor: (name) => `Para ${name}`,
+    giftUnavailable: 'Ya no se ve en su lista',
+    giftBoughtByOwner: (name) => `Ya comprado por ${name}`,
+    total: 'Total',
     deletePhoto: 'Eliminar la foto',
     confirmDeletePhoto: '¿Eliminar esta foto?',
     whatFriendsSeeHint: 'Toda tu lista, excepto tus notas y lo que ocultes: toca el ojo de un artículo en tu lista, o elige una categoría en los filtros para ocultarla entera.',
@@ -758,6 +778,11 @@ export const STRINGS = {
   },
 
   it: {
+    myGifts: 'Regali che faccio',
+    giftFor: (name) => `Per ${name}`,
+    giftUnavailable: 'Non è più visibile nella sua lista',
+    giftBoughtByOwner: (name) => `Già comprato da ${name}`,
+    total: 'Totale',
     deletePhoto: 'Elimina la foto',
     confirmDeletePhoto: 'Eliminare questa foto?',
     whatFriendsSeeHint: "Tutta la tua lista, tranne le note e ciò che nascondi: tocca l'occhio di un articolo nella tua lista, o scegli una categoria nei filtri per nasconderla tutta.",

@@ -1019,7 +1019,7 @@ export default function App() {
           viewingFriend ? (
             <FriendWishlist key={viewingFriend.other} link={viewingFriend} onBack={() => setViewingFriend(null)} />
           ) : (
-            <FriendsScreen onOpenFriend={(link) => { setViewingFriend(link); window.scrollTo(0, 0) }} />
+            <FriendsScreen onOpenFriend={(link, itemId) => { setViewingFriend({ ...link, openItemId: itemId }); window.scrollTo(0, 0) }} />
           )
         ) : shown.length === 0 ? (
           <div className="mt-16 flex flex-col items-center gap-2 text-center">

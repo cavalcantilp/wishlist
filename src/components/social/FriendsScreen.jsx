@@ -1,7 +1,8 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { useLanguage } from '../../i18n'
 import { inviteLink, useSocial } from '../../state/SocialContext'
-import { Icon } from '../shared'
+import { CroppedImage } from '../ProductImage'
+import { GiftIcon, Icon, formatPrice, toNumber } from '../shared'
 import { Avatar, displayName } from './Avatar'
 
 const ShareIcon = (p) => <Icon {...p} d={<><path d="M12 15V3" /><path d="m7 8 5-5 5 5" /><path d="M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7" /></>} />
@@ -42,8 +43,44 @@ function Section({ title, children }) {
   )
 }
 
+/** Un cadeau que j'offre : l'article, pour qui, son prix ; toucher ouvre la liste de l'ami sur cet article. */
+function GiftRow({ gift, friend, onOpen, onCancel }) {
+  const { t } = useLanguage()
+  const { item } = gift
+  const name = friend ? displayName(friend.profile) || `@${friend.profile.username}` : t('aFriend')
+  const thumb = item && [item.cover, ...(item.photos ?? [])].find((src) => src && item.photos?.includes(src))
+  const title = item?.title || item?.site || t('anItem')
+  return (
+    <li className="flex items-center gap-3 rounded-2xl border border-line/60 bg-surface p-3">
+      <button onClick={onOpen} disabled={!item || !friend} className="flex min-w-0 flex-1 items-center gap-3 text-left">
+        <span className="relative flex size-12 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-photo text-gold">
+          {thumb ? <CroppedImage src={thumb} crop={item.crops?.[thumb]} width={200} alt="" /> : <GiftIcon className="size-6" />}
+        </span>
+        <span className="flex min-w-0 flex-1 flex-col">
+          <span className="truncate text-[15px] font-semibold text-ink">{title}</span>
+          <span className="truncate text-sm text-muted">
+            {t('giftFor', name)}
+            {item && ` · ${formatPrice(item.price, item.currency)}`}
+          </span>
+          {item?.bought && <span className="text-xs text-gold">{t('giftBoughtByOwner', name)}</span>}
+          {!item && <span className="text-xs text-muted">{t('giftUnavailable')}</span>}
+        </span>
+      </button>
+      <button
+        onClick={() => confirm(`${t('cancelGift')} — ${title}`) && onCancel()}
+        aria-label={`${t('cancelGift')} — ${title}`}
+        className="h-9 shrink-0 rounded-lg border border-line px-3 text-sm text-muted"
+      >
+        ✕
+      </button>
+    </li>
+  )
+}
+
 export function FriendsScreen({ onOpenFriend }) {
-  const { profile, friends, incoming, outgoing, requestFriend, acceptFriend, removeLink, search, invite, clearInvite, refresh } = useSocial()
+  const { profile, friends, incoming, outgoing, requestFriend, acceptFriend, removeLink, search, invite, clearInvite, refresh, myGifts, toggleGift } = useSocial()
+  const [gifts, setGifts] = useState([])
+  const loadGifts = useCallback(async () => setGifts(await myGifts()), [myGifts])
   const { t } = useLanguage()
   const [query, setQuery] = useState('')
   const [results, setResults] = useState([])
@@ -51,7 +88,10 @@ export function FriendsScreen({ onOpenFriend }) {
 
   useEffect(() => {
     void refresh()
-  }, [refresh])
+    const start = setTimeout(() => void loadGifts(), 0)
+    return () => clearTimeout(start)
+  }, [refresh, loadGifts])
+  const giftsTotal = gifts.reduce((sum, g) => sum + (g.item && !g.item.bought ? toNumber(g.item.price) : 0), 0)
 
   useEffect(() => {
     if (query.trim().length < 2) return
@@ -124,6 +164,40 @@ export function FriendsScreen({ onOpenFriend }) {
             </button>
           </div>
         </div>
+      )}
+
+      {gifts.length > 0 && (
+        <section className="flex flex-col gap-2">
+          <div className="flex items-baseline justify-between gap-2">
+            <h2 className="m-0 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-muted">
+              <GiftIcon className="size-4 text-gold" />
+              {t('myGifts')} ({gifts.length})
+            </h2>
+            {giftsTotal > 0 && (
+              <span className="text-sm text-muted">
+                {t('total')} <span className="font-display font-bold text-ink">{formatPrice(giftsTotal, gifts.find((g) => g.item)?.item.currency || 'EUR')}</span>
+              </span>
+            )}
+          </div>
+          <ul className="m-0 flex list-none flex-col gap-2 p-0">
+            {gifts.map((g) => {
+              const friend = friends.find((f) => f.other === g.owner)
+              return (
+                <GiftRow
+                  key={`${g.owner}-${g.itemId}`}
+                  gift={g}
+                  friend={friend}
+                  onOpen={() => onOpenFriend(friend, g.itemId)}
+                  onCancel={async () => {
+                    setGifts((list) => list.filter((x) => x !== g))
+                    await toggleGift(g.owner, g.itemId, true)
+                    void loadGifts()
+                  }}
+                />
+              )
+            })}
+          </ul>
+        </section>
       )}
 
       <div className="flex flex-col gap-2">

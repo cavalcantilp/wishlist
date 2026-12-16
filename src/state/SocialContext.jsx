@@ -275,6 +275,24 @@ export function SocialProvider({ children }) {
     [me],
   )
 
+  /** Les cadeaux que j'offre, avec l'article tel que l'ami le montre (null s'il n'est plus visible). */
+  const myGifts = useCallback(async () => {
+    const { data: gifts } = await supabase.from('wishlist_gifts').select('owner, item_id, created_at').eq('giver', me)
+    if (!gifts?.length) return []
+    const owners = [...new Set(gifts.map((g) => g.owner))]
+    const lists = Object.fromEntries(
+      await Promise.all(
+        owners.map(async (owner) => {
+          const { data } = await supabase.rpc('wishlist_friend_list', { p_friend: owner })
+          return [owner, data?.items ?? []]
+        }),
+      ),
+    )
+    return gifts
+      .map((g) => ({ owner: g.owner, itemId: g.item_id, at: g.created_at, item: lists[g.owner]?.find((i) => i.id === g.item_id) ?? null }))
+      .sort((a, b) => (a.at < b.at ? 1 : -1))
+  }, [me])
+
   const clearInvite = useCallback(() => {
     localStorage.removeItem(INVITE_KEY)
     setInvite(null)
@@ -307,10 +325,11 @@ export function SocialProvider({ children }) {
       friendList,
       toggleLike,
       toggleGift,
+      myGifts,
       invite,
       clearInvite,
     }
-  }, [me, profile, profileError, saveProfile, links, myLikes, likeEvents, seenAt, markSeen, pushOn, setPush, uploadAvatar, removeAvatar, refresh, requestFriend, acceptFriend, removeLink, search, friendList, toggleLike, toggleGift, invite, clearInvite])
+  }, [me, profile, profileError, saveProfile, links, myLikes, likeEvents, seenAt, markSeen, pushOn, setPush, uploadAvatar, removeAvatar, refresh, requestFriend, acceptFriend, removeLink, search, friendList, toggleLike, toggleGift, myGifts, invite, clearInvite])
 
   return <SocialContext.Provider value={value}>{children}</SocialContext.Provider>
 }
