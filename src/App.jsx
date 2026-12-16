@@ -267,6 +267,14 @@ function EditForm({ item, onSave, onCancel }) {
   const { t, tc } = useLanguage()
   const [draft, setDraft] = useState({ ...item, photosText: item.photos.join('\n') })
   const set = (key) => (e) => setDraft({ ...draft, [key]: e.target.value })
+  const { items } = useData()
+  // Listes déroulantes (une saisie libre filtrée par la valeur actuelle ne montrait que celle-ci).
+  const [customCategory, setCustomCategory] = useState(false)
+  const [customSubcategory, setCustomSubcategory] = useState(false)
+  const categoryOptions = [...new Set([...DEFAULT_CATEGORIES, ...items.map((i) => i.category), draft.category].filter(Boolean))]
+  const subcategoryOptions = [
+    ...new Set([...subcategoriesOf(draft.category), ...items.filter((i) => i.category === draft.category).map((i) => i.subcategory), draft.subcategory].filter(Boolean)),
+  ]
 
   const save = (e) => {
     e.preventDefault()
@@ -289,15 +297,65 @@ function EditForm({ item, onSave, onCancel }) {
       </div>
       <div className="grid grid-cols-2 gap-2">
         <Field label={t('category')}>
-          <input className={inputClass} list="categories" value={draft.category} onChange={set('category')} placeholder={t('categoryExample')} />
+          <select
+            className={inputClass}
+            value={customCategory ? NEW_CATEGORY : draft.category}
+            onChange={(e) => {
+              if (e.target.value === NEW_CATEGORY) {
+                setCustomCategory(true)
+                setDraft({ ...draft, category: '', subcategory: '' })
+                setCustomSubcategory(false)
+              } else {
+                setCustomCategory(false)
+                setCustomSubcategory(false)
+                setDraft({ ...draft, category: e.target.value, subcategory: e.target.value === draft.category ? draft.subcategory : '' })
+              }
+            }}
+          >
+            {categoryOptions.map((c) => <option key={c} value={c}>{tc(c)}</option>)}
+            <option value={NEW_CATEGORY}>{t('otherOption')}</option>
+          </select>
         </Field>
         <Field label={t('subcategory')}>
-          <input className={inputClass} list="edit-subcategories" value={draft.subcategory ?? ''} onChange={set('subcategory')} placeholder={t('subcategoryExample')} />
-          <datalist id="edit-subcategories">
-            {subcategoriesOf(draft.category).map((s) => <option key={s} value={s} label={tc(s)} />)}
-          </datalist>
+          <select
+            className={inputClass}
+            value={customSubcategory ? NEW_CATEGORY : (draft.subcategory ?? '')}
+            onChange={(e) => {
+              if (e.target.value === NEW_CATEGORY) {
+                setCustomSubcategory(true)
+                setDraft({ ...draft, subcategory: '' })
+              } else {
+                setCustomSubcategory(false)
+                setDraft({ ...draft, subcategory: e.target.value })
+              }
+            }}
+          >
+            <option value="">—</option>
+            {subcategoryOptions.map((c) => <option key={c} value={c}>{tc(c)}</option>)}
+            <option value={NEW_CATEGORY}>{t('otherOption')}</option>
+          </select>
         </Field>
       </div>
+      {customCategory && (
+        <input
+          aria-label={t('newCategoryName')}
+          className={inputClass}
+          autoFocus
+          value={draft.category}
+          onChange={set('category')}
+          placeholder={t('newCategoryName')}
+        />
+      )}
+      {customSubcategory && (
+        <input
+          aria-label={t('subcategoryName')}
+          className={inputClass}
+          autoFocus
+          value={draft.subcategory ?? ''}
+          onChange={set('subcategory')}
+          placeholder={t('subcategoryName')}
+        />
+      )}
       {hasMaterial(draft.category) && (
         <>
           <Field label={t('materialClothes')}><input className={inputClass} value={draft.material} onChange={set('material')} placeholder={t('materialExample')} /></Field>
@@ -1057,9 +1115,6 @@ export default function App() {
         </>)}
       </header>
 
-      <datalist id="categories">
-        {allCategories.map((c) => <option key={c} value={c} label={tc(c)} />)}
-      </datalist>
 
       <main className="flex-1 px-4 pt-4 pb-[calc(5.5rem+env(safe-area-inset-bottom))]">
         {tab === 'friends' ? (
