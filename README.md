@@ -51,3 +51,11 @@ Chaque push sur `main` déploie automatiquement sur GitHub Pages.
   (vérifiée chaque minute et à l'ouverture de l'appli), et une notification poussée l'avertit tout de suite : après chaque enregistrement
   de la liste, l'appli appelle la fonction `wishlist-notify` (action `gifts`), qui compare l'état des articles réservés et n'avertit
   le donneur qu'une fois par changement (colonne `alerted`).
+
+## Photos choisies à l'ajout, prix des pages Amazon
+
+- Quand un article est ajouté par un lien (tous les sites), une fenêtre propose les photos trouvées : on en choisit **5 au plus**, dans l'ordre
+  (la première devient la photo principale), au moins une. Les photos écartées sont mémorisées (`removedPhotos`) et ne reviennent pas.
+  « Relire la page » propose de la même façon les photos nouvelles, dans la limite des 5.
+- Le prix est aussi lu dans la mise en page (`src/lib/price.js`) : Amazon ne le met ni dans ses données structurées ni dans ses balises meta
+  (`.a-price .a-offscreen`, prix barré ignoré). Si Amazon bloque la lecture (page « robot »), le prix reste à saisir à la main.

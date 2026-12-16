@@ -1,11 +1,13 @@
 import { useEffect, useRef, useState } from 'react'
 import { Brand } from './components/Brand'
 import { CropEditor } from './components/CropEditor'
+import { PhotoPicker, MAX_PHOTOS } from './components/PhotoPicker'
 import { CroppedImage } from './components/ProductImage'
 import { readMaterial, readOrigin } from './lib/pageText'
 import { readProductData } from './lib/productData'
 import { useAuth } from './state/AuthContext'
 import { EMPTY_ITEM, useData } from './state/DataContext'
+import { readHtmlPrice } from './lib/price'
 import { DEFAULT_CATEGORIES, guessCategory, hasMaterial, subcategoriesOf } from './lib/categories'
 import { imageList, isImageUrl, photoKey, withoutRemoved } from './lib/images'
 import { productImages } from './lib/pageImages'
@@ -123,14 +125,16 @@ function readPage(html) {
   // Sans mise en page, textContent colle les lignes (« EuropeTaille ») : on remet un retour à la ligne après chaque bloc.
   for (const el of doc.querySelectorAll('br, p, li, div, dt, dd, tr, h1, h2, h3, h4, h5, h6')) el.append('\n')
   const clean = (text) => text.replace(/[^\S\n]+/g, ' ').replace(/\s*\n\s*/g, '\n').trim()
+  const shownPrice = readHtmlPrice(html)
   const meta = (...names) =>
     names.map((n) => doc.querySelector(`meta[property="${n}"], meta[name="${n}"], meta[itemprop="${n}"]`)?.getAttribute('content')).find(Boolean) || ''
   return {
     title: meta('og:title', 'twitter:title') || doc.title.trim(),
     description: meta('og:description', 'description', 'twitter:description'),
     publisher: meta('og:site_name', 'application-name'),
-    price: meta('product:price:amount', 'og:price:amount', 'price'),
-    currency: meta('product:price:currency', 'og:price:currency', 'priceCurrency'),
+    // Sans balise meta : le prix lu dans la mise en page (Amazon, notamment).
+    price: meta('product:price:amount', 'og:price:amount', 'price') || shownPrice?.price || '',
+    currency: meta('product:price:currency', 'og:price:currency', 'priceCurrency') || shownPrice?.currency || '',
     brand: meta('product:brand', 'og:brand', 'brand'),
     ldjson,
     ogimages: all('meta[property="og:image"], meta[name="twitter:image"]', (el) => el.getAttribute('content')),
@@ -314,7 +318,7 @@ function EditForm({ item, onSave, onCancel }) {
   )
 }
 
-function ItemRow({ item, open, onToggle, onUpdate, onDelete, drag, likers = [], gifted = false, hiddenFromFriends = false, categoryHidden = false }) {
+function ItemRow({ item, open, onToggle, onUpdate, onDelete, drag, likers = [], gifted = false, hiddenFromFriends = false, categoryHidden = false, onPickPhotos }) {
   const { t, tc } = useLanguage()
   const [editing, setEditing] = useState(false)
   const [cropping, setCropping] = useState(null)
@@ -328,7 +332,17 @@ function ItemRow({ item, open, onToggle, onUpdate, onDelete, drag, likers = [], 
     setRefreshing(true)
     setRefreshMessage('')
     try {
-      const merged = mergeFetched(item, await fetchMetadata(item.url))
+      const fetched = await fetchMetadata(item.url)
+      // Les photos jamais vues (ni gardées, ni écartées) passent par le choix : 5 photos au plus par article.
+      const known = new Set([...item.photos, ...(item.removedPhotos ?? [])].map(photoKey))
+      const candidates = fetched.photos.filter((src) => !known.has(photoKey(src)))
+      const room = MAX_PHOTOS - item.photos.length
+      let base = item
+      if (candidates.length && room > 0) {
+        const chosen = await onPickPhotos(candidates, room)
+        if (chosen) base = { ...item, photos: [...item.photos, ...chosen], removedPhotos: [...(item.removedPhotos ?? []), ...candidates.filter((src) => !chosen.includes(src))] }
+      }
+      const merged = mergeFetched(base, { ...fetched, photos: [] })
       const added = merged.photos.filter((src) => !item.photos.includes(src)).length
       onUpdate(merged)
       setRefreshMessage(added > 0 ? t('photosAdded', added) : t('nothingNew'))
@@ -609,6 +623,9 @@ export default function App() {
   const [accountOpen, setAccountOpen] = useState(false)
   const [url, setUrl] = useState('')
   const [loading, setLoading] = useState(false)
+  const [picking, setPicking] = useState(null) // { candidates, max, resolve } : choix des photos en cours
+  /** Ouvre le choix des photos ; renvoie la liste choisie (dans l'ordre) ou null si on annule. */
+  const pickPhotos = (candidates, max = MAX_PHOTOS) => new Promise((resolve) => setPicking({ candidates, max, resolve }))
   const [message, setMessage] = useState('')
   const [filter, setFilter] = useState(ALL)
   const [openId, setOpenId] = useState(null)
@@ -756,6 +773,17 @@ export default function App() {
       setMessage(t('unreadableOnAdd'))
     }
     const { clues: _clues, ...fields } = meta
+    // Les pages contiennent beaucoup de photos hors sujet : on en choisit 5 au plus, pour tous les sites.
+    const candidates = fields.photos ?? []
+    if (candidates.length) {
+      const chosen = await pickPhotos(candidates)
+      if (!chosen) {
+        setLoading(false)
+        return
+      }
+      fields.photos = chosen
+      fields.removedPhotos = candidates.filter((src) => !chosen.includes(src))
+    }
     const item = {
       ...EMPTY_ITEM,
       ...fields,
@@ -1058,6 +1086,7 @@ export default function App() {
                 drag={dragFor(item, index)}
                 likers={myLikes[item.id] ?? []}
                 gifted={giftedMine.has(item.id)}
+                onPickPhotos={pickPhotos}
                 hiddenFromFriends={item.hidden || settings.hiddenCategories.includes(item.category)}
                 categoryHidden={settings.hiddenCategories.includes(item.category)}
               />
@@ -1091,6 +1120,20 @@ export default function App() {
         ))}
       </nav>
       {accountOpen && <AccountPanel onClose={() => setAccountOpen(false)} />}
+      {picking && (
+        <PhotoPicker
+          candidates={picking.candidates}
+          max={picking.max}
+          onConfirm={(chosen) => {
+            picking.resolve(chosen)
+            setPicking(null)
+          }}
+          onCancel={() => {
+            picking.resolve(null)
+            setPicking(null)
+          }}
+        />
+      )}
       {notificationsOpen && (
         <NotificationsPanel
           onClose={() => setNotificationsOpen(false)}
