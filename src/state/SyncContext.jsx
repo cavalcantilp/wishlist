@@ -1,4 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
+import { notifyGiftChanges } from '../lib/push'
 import { supabase } from '../lib/supabase'
 import { load, save } from '../lib/storage'
 import { useAuth } from './AuthContext'
@@ -70,6 +71,7 @@ export function SyncProvider({ children }) {
     }
     save(META_KEY, { userId, hash, remoteUpdatedAt: data.updated_at })
     setStatus('synced')
+    void notifyGiftChanges()
     return true
   }, [userId, loadMeta])
 

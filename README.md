@@ -48,4 +48,6 @@ Chaque push sur `main` déploie automatiquement sur GitHub Pages.
   il ne peut pas lire `wishlist_gifts`, la fonction `wishlist_my_gifted_items` ne renvoie que les articles concernés) et il est averti
   avant de marquer l'article acheté ou de le supprimer.
 - **Le donneur est prévenu** : si le propriétaire achète, supprime ou masque l'article, une alerte apparaît dans la cloche du donneur
-  (vérifiée chaque minute et à l'ouverture de l'appli).
+  (vérifiée chaque minute et à l'ouverture de l'appli), et une notification poussée l'avertit tout de suite : après chaque enregistrement
+  de la liste, l'appli appelle la fonction `wishlist-notify` (action `gifts`), qui compare l'état des articles réservés et n'avertit
+  le donneur qu'une fois par changement (colonne `alerted`).

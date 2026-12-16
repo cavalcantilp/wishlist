@@ -66,3 +66,8 @@ export async function updatePushLanguage(lang) {
 export function notifyLike(owner, itemId) {
   return supabase.functions.invoke('wishlist-notify', { body: { action: 'like', owner, item_id: itemId } }).catch(() => {})
 }
+
+/** Après l'enregistrement de ma liste : prévient les amis qui offrent un article devenu acheté, supprimé ou masqué. */
+export function notifyGiftChanges() {
+  return supabase.functions.invoke('wishlist-notify', { body: { action: 'gifts' } }).catch(() => {})
+}
