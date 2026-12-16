@@ -8,7 +8,7 @@ const ORIGIN_PATTERNS = [
   // « Pays d'origine : Italie », « Origine : Portugal », « Provenance : France », « Country of origin: Italy »
   /(?:[Pp]ays\s+d['’]origine|[Oo]rigine|[Pp]rovenance|[Cc]ountry\s+of\s+origin)\s*:\s*([\p{Lu}][\p{L}'’ -]{1,40}?)(?=\s*(?:[.,;•\n(]|$))/u,
   // « Fabriqué en France », « Confectionné au Portugal », « Made in Italy », « Assemblé aux États-Unis »
-  /(?:[Ff]abriqu[ée]e?s?|[Cc]onfectionn[ée]e?s?|[Tt]iss[ée]e?s?|[Aa]ssembl[ée]e?s?|[Pp]roduite?s?|[Mm]anufactur(?:ed|[ée]e?s?)|[Mm]ade|[Cc]rafted|[Pp]roduced)\s+(?:en|au|aux|à|in)\s+(?:l['’]|la\s+|le\s+)?([\p{Lu}][\p{L}'’-]+(?:\s(?:et\s)?[\p{Lu}][\p{L}'’-]+)?)/u,
+  /(?:[Ff]abriqu[ée]e?s?|[Cc]onfectionn[ée]e?s?|[Tt]iss[ée]e?s?|[Aa]ssembl[ée]e?s?|[Pp]roduite?s?|[Mm]anufactur(?:ed|[ée]e?s?)|[Mm]ade|[Cc]rafted|[Pp]roduced)\s+(?:en|au|aux|à|in)\s+(?:l['’]|la\s+|le\s+)?([\p{Lu}][\p{L}'’-]+(?:[^\S\n](?:et[^\S\n])?[\p{Lu}][\p{L}'’-]+)?)/u,
 ]
 
 // Matières textiles et autres courantes (français et anglais).

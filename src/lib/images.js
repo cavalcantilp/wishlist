@@ -5,7 +5,8 @@
  */
 
 const SIZE_SUFFIX = /-(\d{2,4})x(\d{2,4})(?=\.\w{3,4}$)/
-const SIZE_PARAMS = ['w', 'h', 'width', 'height', 'wid', 'hei', 'size', 'sw', 'sh', 'resize', 'fit', 'crop', 'quality', 'q', 'format', 'fm', 'auto', 'dpr', 'v']
+// Seuls ces paramètres désignent l'image elle-même ; les autres règlent taille, recadrage ou qualité.
+const IDENTITY_PARAMS = ['id', 'image', 'img', 'src', 'file', 'url', 'path', 'name', 'i', 'p']
 const IMAGE_EXT = /\.(jpe?g|png|webp|avif|gif)(\?|#|$)/i
 
 function parse(src) {
@@ -24,12 +25,18 @@ function variant(url) {
   const params = new URLSearchParams(url.search)
   const width = Number(match?.[1] ?? params.get('w') ?? params.get('width') ?? params.get('wid') ?? 0)
   const height = Number(match?.[2] ?? params.get('h') ?? params.get('height') ?? params.get('hei') ?? 0)
-  for (const name of SIZE_PARAMS) params.delete(name)
-  const query = params.toString()
+  const identity = new URLSearchParams()
+  for (const [name, value] of params) if (IDENTITY_PARAMS.includes(name.toLowerCase())) identity.append(name, value)
+  const query = identity.toString()
   const key = `${url.host}${url.pathname.replace(SIZE_SUFFIX, '')}${query ? `?${query}` : ''}`
   const area = width || height ? (width || height) * (height || width) : Infinity
   return { key, area }
 }
+
+// Taille idéale ≈ 1200 × 1500 px : assez net, sans télécharger des photos de 5000 px.
+// Taille inconnue (souvent l'original) : supposée proche de l'idéal.
+const IDEAL_AREA = 1200 * 1500
+const fit = (area) => Math.abs(Math.log((Number.isFinite(area) ? area : 1500 * 1500) / IDEAL_AREA))
 
 export const isImageUrl = (src) => IMAGE_EXT.test(String(src))
 
@@ -42,9 +49,8 @@ export function imageList(...sources) {
     if (!url) continue
     const { key, area } = variant(url)
     const current = best.get(key)
-    // La première source garde sa place dans la liste ; une version plus grande remplace la plus petite.
-    if (!current) best.set(key, { src, area })
-    else if (area > current.area) best.set(key, { src, area })
+    // La première source garde sa place dans la liste ; on retient la taille la plus adaptée à un téléphone.
+    if (!current || fit(area) < fit(current.area)) best.set(key, { src, area })
   }
-  return [...best.values()].map((v) => v.src).slice(0, 15)
+  return [...best.values()].map((v) => v.src).slice(0, 20)
 }

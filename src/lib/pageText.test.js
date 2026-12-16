@@ -24,3 +24,8 @@ test('composition en plusieurs matières', () => {
   assert.equal(readMaterial('Composition : 80% laine vierge, 20 % cachemire'), '80% laine vierge, 20 % cachemire')
   assert.equal(readMaterial('Réduction de 20 % sur tout le site'), '')
 })
+
+test('la provenance s’arrête à la fin de la ligne', () => {
+  assert.equal(readOrigin('•  Confectionné en Europe\nTaille & coupe'), 'Europe')
+  assert.equal(readOrigin('Fabriqué en France et Italie.'), 'France et Italie')
+})

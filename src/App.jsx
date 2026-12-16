@@ -6,6 +6,7 @@ import { useAuth } from './state/AuthContext'
 import { EMPTY_ITEM, useData } from './state/DataContext'
 import { DEFAULT_CATEGORIES, guessCategory, subcategoriesOf } from './lib/categories'
 import { imageList, isImageUrl } from './lib/images'
+import { productImages } from './lib/pageImages'
 import { useSync } from './state/SyncContext'
 
 const NEW_CATEGORY = '__new__'
@@ -64,7 +65,8 @@ const ZOOM_LINK_SELECTOR = [
   'a[data-zoom-image]',
 ].join(', ')
 
-async function callMicrolink(url, extended) {
+/** mode : « full » = code complet de la page ; « extended » = sélecteurs ciblés ; « basic » = balises seules. */
+async function callMicrolink(url, mode) {
   const api = new URL('https://api.microlink.io/')
   api.searchParams.set('url', url)
   const rule = (key, prop, selector, attr) => {
@@ -74,7 +76,8 @@ async function callMicrolink(url, extended) {
   rule('price', 'selector', 'meta[property$="price:amount"]', 'content')
   rule('currency', 'selector', 'meta[property$="price:currency"]', 'content')
   rule('brand', 'selector', 'meta[property$="brand"]', 'content')
-  if (extended) {
+  if (mode === 'full') rule('html', 'selector', 'html', 'html')
+  if (mode === 'extended') {
     rule('ldjson', 'selectorAll', 'script[type="application/ld+json"]', 'html')
     rule('ogimages', 'selectorAll', 'meta[property="og:image"]', 'content')
     rule('gallery', 'selectorAll', GALLERY_SELECTOR, 'src')
@@ -82,23 +85,43 @@ async function callMicrolink(url, extended) {
     rule('large', 'selectorAll', '[data-large_image]', 'data-large_image')
     rule('details', 'selector', DESCRIPTION_SELECTOR, 'text')
   }
-  const res = await fetch(api, { signal: AbortSignal.timeout(20000) })
+  const res = await fetch(api, { signal: AbortSignal.timeout(25000) })
   const json = await res.json()
   if (json.status !== 'success') throw new Error(json.message || 'Échec de la récupération')
+  if (mode === 'full' && !json.data?.html) throw new Error('Code de la page absent')
   return json.data
 }
 
 const asList = (value) => [].concat(value ?? []).flat()
 
 
+/** Ce qu'on tire du code complet de la page : données produit, og:image, texte de description. */
+function readPage(html) {
+  const doc = new DOMParser().parseFromString(html, 'text/html')
+  const all = (selector, read) => [...doc.querySelectorAll(selector)].map(read).filter(Boolean)
+  const ldjson = all('script[type="application/ld+json"]', (el) => el.textContent)
+  // Sans mise en page, textContent colle les lignes (« EuropeTaille ») : on remet un retour à la ligne après chaque bloc.
+  for (const el of doc.querySelectorAll('br, p, li, div, dt, dd, tr, h1, h2, h3, h4, h5, h6')) el.append('\n')
+  const clean = (text) => text.replace(/[^\S\n]+/g, ' ').replace(/\s*\n\s*/g, '\n').trim()
+  return {
+    ldjson,
+    ogimages: all('meta[property="og:image"], meta[name="twitter:image"]', (el) => el.getAttribute('content')),
+    details: all(DESCRIPTION_SELECTOR, (el) => clean(el.textContent)).slice(0, 3),
+  }
+}
+
 async function fetchMetadata(url) {
   let d
-  try {
-    d = await callMicrolink(url, true)
-  } catch {
-    // Si les règles avancées sont refusées, on retente avec les balises seules.
-    d = await callMicrolink(url, false)
+  // Du plus complet au plus simple : si un niveau est refusé ou trop lent, on passe au suivant.
+  for (const mode of ['full', 'extended', 'basic']) {
+    try {
+      d = await callMicrolink(url, mode)
+      break
+    } catch (error) {
+      if (mode === 'basic') throw error
+    }
   }
+  if (d.html) Object.assign(d, readPage(d.html))
   const product = readProductData(d.ldjson, url)
   const texts = [asList(d.details).join(' '), d.description ?? ''].filter(Boolean)
   const fromText = (read) => texts.map(read).find(Boolean) || ''
@@ -111,7 +134,9 @@ async function fetchMetadata(url) {
     material: product.material || fromText(readMaterial),
     origin: product.origin || fromText(readOrigin),
     site: new URL(url).hostname.replace(/^www\./, ''),
-    photos: imageList(product.photos, d.ogimages, asList(d.zoom).filter(isImageUrl), d.large, d.gallery, d.image),
+    photos: d.html
+      ? productImages(d.html, url, { main: [...asList(product.photos), ...asList(d.ogimages), d.image?.url], title: d.title || product.title })
+      : imageList(product.photos, d.ogimages, asList(d.zoom).filter(isImageUrl), d.large, d.gallery, d.image),
     // Textes qui servent à deviner catégorie et sous-catégorie (non enregistrés avec l'article).
     clues: { title: d.title || product.title || '', url, breadcrumb: product.category || '', description: texts.join(' ') },
   }
