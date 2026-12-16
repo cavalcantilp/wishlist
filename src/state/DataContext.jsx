@@ -8,6 +8,7 @@ export const EMPTY_ITEM = {
   price: '',
   currency: 'EUR',
   category: '',
+  subcategory: '',
   material: '',
   origin: '',
   site: '',

@@ -48,3 +48,12 @@ test('aucune donnée produit', () => {
   assert.deepEqual(readProductData(undefined, 'https://a.com'), {})
   assert.deepEqual(readProductData('{"@type":"WebPage"}', 'https://a.com'), {})
 })
+
+test('catégorie et fil d’Ariane', () => {
+  const raw = [
+    JSON.stringify({ '@type': 'Product', name: 'Chino', category: 'Homme > Pantalons' }),
+    JSON.stringify({ '@type': 'BreadcrumbList', itemListElement: [{ name: 'Accueil' }, { item: { name: 'Pantalons' } }] }),
+  ]
+  const data = readProductData(raw, 'https://shop.fr/p')
+  assert.equal(data.category, 'Homme > Pantalons / Accueil / Pantalons')
+})

@@ -1,12 +1,12 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Brand } from './components/Brand'
 import { readMaterial, readOrigin } from './lib/pageText'
 import { readProductData } from './lib/productData'
 import { useAuth } from './state/AuthContext'
 import { EMPTY_ITEM, useData } from './state/DataContext'
+import { DEFAULT_CATEGORIES, guessCategory, subcategoriesOf } from './lib/categories'
 import { useSync } from './state/SyncContext'
 
-const DEFAULT_CATEGORIES = ['Vêtements', 'Chaussures', 'Accessoires', 'Électronique', 'Maison', 'Beauté', 'Loisirs']
 const NEW_CATEGORY = '__new__'
 
 const SORTS = {
@@ -105,6 +105,8 @@ async function fetchMetadata(url) {
     origin: product.origin || fromText(readOrigin),
     site: new URL(url).hostname.replace(/^www\./, ''),
     photos: imageList(product.photos, d.ogimages, d.image, d.gallery),
+    // Textes qui servent à deviner catégorie et sous-catégorie (non enregistrés avec l'article).
+    clues: { title: d.title || product.title || '', url, breadcrumb: product.category || '', description: texts.join(' ') },
   }
 }
 
@@ -145,6 +147,9 @@ const Icon = ({ d, className = 'size-5', strokeWidth = 1.5 }) => (
 )
 const PlusIcon = (p) => <Icon {...p} d={<path d="M12 5v14M5 12h14" />} />
 const ChevronIcon = (p) => <Icon {...p} d={<path d="m6 9 6 6 6-6" />} />
+const LinkIcon = (p) => (
+  <Icon {...p} d={<><path d="M10 14a4.5 4.5 0 0 0 6.4 0l3-3a4.5 4.5 0 0 0-6.4-6.4l-1 1" /><path d="M14 10a4.5 4.5 0 0 0-6.4 0l-3 3a4.5 4.5 0 0 0 6.4 6.4l1-1" /></>} />
+)
 const HeartShape = ({ filled, className }) => (
   <svg viewBox="0 0 24 24" className={className} aria-hidden="true" fill={filled ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round">
     <path d="M12 20.5s-7.5-4.6-9.3-9.2C1.4 8 3.4 4.5 7 4.5c2.1 0 3.6 1.2 5 3 1.4-1.8 2.9-3 5-3 3.6 0 5.6 3.5 4.3 6.8-1.8 4.6-9.3 9.2-9.3 9.2z" />
@@ -207,9 +212,17 @@ function EditForm({ item, onSave, onCancel }) {
         <Field label="Prix"><input className={inputClass} inputMode="decimal" value={draft.price} onChange={set('price')} /></Field>
         <Field label="Devise"><input className={inputClass} value={draft.currency} onChange={(e) => setDraft({ ...draft, currency: e.target.value.toUpperCase() })} /></Field>
       </div>
-      <Field label="Catégorie">
-        <input className={inputClass} list="categories" value={draft.category} onChange={set('category')} placeholder="Vêtements, Électronique…" />
-      </Field>
+      <div className="grid grid-cols-2 gap-2">
+        <Field label="Catégorie">
+          <input className={inputClass} list="categories" value={draft.category} onChange={set('category')} placeholder="Vêtements…" />
+        </Field>
+        <Field label="Sous-catégorie">
+          <input className={inputClass} list="edit-subcategories" value={draft.subcategory ?? ''} onChange={set('subcategory')} placeholder="Pantalon…" />
+          <datalist id="edit-subcategories">
+            {subcategoriesOf(draft.category).map((s) => <option key={s} value={s} />)}
+          </datalist>
+        </Field>
+      </div>
       <Field label="Matière (vêtements)"><input className={inputClass} value={draft.material} onChange={set('material')} placeholder="100 % coton…" /></Field>
       <Field label="Provenance"><input className={inputClass} value={draft.origin} onChange={set('origin')} placeholder="Portugal, Italie…" /></Field>
       <Field label="Note personnelle">
@@ -339,20 +352,10 @@ function ItemRow({ item, open, onToggle, onUpdate, onDelete }) {
               {item.note && <p className="m-0 font-serif text-sm italic leading-relaxed text-ink/90">« {item.note} »</p>}
               <dl className="m-0 flex flex-col gap-1.5 border-y border-line py-2.5">
                 <Spec label="Marque" value={item.brand} />
-                <Spec label="Catégorie" value={item.category} />
+                <Spec label="Catégorie" value={[item.category, item.subcategory].filter(Boolean).join(' › ')} />
                 <Spec label="Matière" value={item.material} />
                 <Spec label="Provenance" value={item.origin} />
                 <Spec label="Site" value={item.site} />
-                {item.url && (
-                  <div className="flex gap-3 text-sm leading-snug">
-                    <dt className="w-24 shrink-0 text-muted">Lien</dt>
-                    <dd className="m-0 min-w-0">
-                      <a href={item.url} target="_blank" rel="noreferrer" className="break-all text-ink underline decoration-line underline-offset-4">
-                        {item.url.replace(/^https?:\/\/(www\.)?/, '')}
-                      </a>
-                    </dd>
-                  </div>
-                )}
               </dl>
               <div className="flex gap-2">
                 <button
@@ -364,9 +367,12 @@ function ItemRow({ item, open, onToggle, onUpdate, onDelete }) {
                 <button onClick={() => setEditing(true)} className="h-11 flex-1 rounded-xl border border-line text-sm font-medium text-ink">
                   Modifier
                 </button>
-                <a href={item.url} target="_blank" rel="noreferrer" className="flex h-11 flex-1 items-center justify-center rounded-xl border border-line text-sm font-medium text-ink">
-                  Voir
-                </a>
+                {item.url && (
+                  <a href={item.url} target="_blank" rel="noreferrer" className="flex h-11 flex-1 items-center justify-center gap-1.5 rounded-xl border border-line text-sm font-medium text-ink">
+                    <LinkIcon className="size-4" />
+                    Lien
+                  </a>
+                )}
               </div>
               {item.url && (
                 <div className="flex flex-col items-center gap-1">
@@ -448,6 +454,81 @@ export default function App() {
   const [openId, setOpenId] = useState(null)
   const [category, setCategory] = useState('')
   const [newCategory, setNewCategory] = useState('')
+  const [subcategory, setSubcategory] = useState('')
+  const [newSubcategory, setNewSubcategory] = useState('')
+  // Ce que l'utilisateur a choisi lui-même n'est jamais écrasé par une suggestion.
+  // (refs : les lectures de page se terminent plus tard, elles doivent voir l'état du moment).
+  const touched = useRef({ category: false, subcategory: false })
+  const categoryRef = useRef(category)
+  categoryRef.current = category
+  const [subFilter, setSubFilter] = useState('')
+  const metaCache = useRef(new Map())
+
+  const cleanUrl = (() => {
+    try {
+      const parsed = new URL(url.trim())
+      return /^https?:$/.test(parsed.protocol) && parsed.hostname.includes('.') ? parsed.toString() : ''
+    } catch {
+      return ''
+    }
+  })()
+
+  /** Lecture de la page, partagée entre la pré-lecture au collage et l'ajout. */
+  const metadataFor = (link) => {
+    if (!metaCache.current.has(link)) {
+      const pending = fetchMetadata(link).catch((error) => {
+        metaCache.current.delete(link)
+        throw error
+      })
+      metaCache.current.set(link, pending)
+    }
+    return metaCache.current.get(link)
+  }
+
+  const guessFor = (clues) => guessCategory(clues, touched.current.category ? categoryRef.current : '')
+  const applyGuess = (guess) => {
+    if (!guess.category) return
+    if (!touched.current.category) {
+      setCategory(guess.category)
+      setNewCategory('')
+    }
+    if (!touched.current.subcategory && guess.category === (touched.current.category ? categoryRef.current : guess.category)) {
+      setSubcategory(guess.subcategory)
+      setNewSubcategory('')
+    }
+  }
+
+  // Dès qu'un lien est collé : suggestion immédiate d'après l'adresse, puis affinée d'après la page.
+  useEffect(() => {
+    if (!cleanUrl) return
+    applyGuess(guessFor({ url: cleanUrl }))
+    let alive = true
+    const timer = setTimeout(() => {
+      metadataFor(cleanUrl)
+        .then((meta) => alive && applyGuess(guessFor(meta.clues)))
+        .catch(() => {})
+    }, 400)
+    return () => {
+      alive = false
+      clearTimeout(timer)
+    }
+  }, [cleanUrl])
+
+  const chooseCategory = (value) => {
+    setCategory(value)
+    touched.current = { category: true, subcategory: false }
+    setSubcategory('')
+    setNewSubcategory('')
+    // Sous-catégorie suggérée dans la catégorie choisie, si la page a déjà été lue.
+    if (cleanUrl && subcategoriesOf(value).length) {
+      const suggest = (clues) => {
+        if (touched.current.subcategory || categoryRef.current !== value) return
+        setSubcategory((current) => current || guessCategory(clues, value).subcategory)
+      }
+      suggest({ url: cleanUrl })
+      metadataFor(cleanUrl).then((meta) => suggest(meta.clues)).catch(() => {})
+    }
+  }
   const [sort, setSort] = useState(() => localStorage.getItem('wishlist.sort') || 'recent')
 
   useEffect(() => {
@@ -469,19 +550,32 @@ export default function App() {
       setMessage('Choisissez une catégorie.')
       return
     }
+    const chosenSubcategory = (subcategory === NEW_CATEGORY ? newSubcategory : subcategory).trim()
     setLoading(true)
     let meta
     try {
-      meta = await fetchMetadata(clean)
+      meta = await metadataFor(clean)
     } catch {
       meta = { site: new URL(clean).hostname.replace(/^www\./, '') }
       setMessage('Page illisible automatiquement : complétez l’article avec « Modifier ».')
     }
-    const item = { ...EMPTY_ITEM, ...meta, category: chosenCategory, id: crypto.randomUUID(), url: clean, addedAt: Date.now() }
+    const { clues: _clues, ...fields } = meta
+    const item = {
+      ...EMPTY_ITEM,
+      ...fields,
+      category: chosenCategory,
+      subcategory: chosenSubcategory,
+      id: crypto.randomUUID(),
+      url: clean,
+      addedAt: Date.now(),
+    }
     saveItem(item)
     setOpenId(item.id)
     setUrl('')
     setNewCategory('')
+    setSubcategory('')
+    setNewSubcategory('')
+    touched.current = { category: false, subcategory: false }
     if (category === NEW_CATEGORY) setCategory(chosenCategory)
     setLoading(false)
   }
@@ -490,7 +584,19 @@ export default function App() {
   const allCategories = [...new Set([...DEFAULT_CATEGORIES, ...categories])]
   const hasFavorites = items.some((i) => i.hearts > 0)
   const activeFilter = categories.includes(filter) || (filter === FAVORITES && hasFavorites) ? filter : 'Tous'
-  const matches = (i) => activeFilter === 'Tous' || (activeFilter === FAVORITES ? i.hearts > 0 : i.category === activeFilter)
+  const subcategoryOptions = (cat) =>
+    [...new Set([...subcategoriesOf(cat), ...items.filter((i) => i.category === cat).map((i) => i.subcategory).filter(Boolean)])]
+  const subFilters =
+    activeFilter === 'Tous' || activeFilter === FAVORITES
+      ? []
+      : [...new Set(items.filter((i) => i.category === activeFilter).map((i) => i.subcategory).filter(Boolean))].sort((a, b) =>
+          a.localeCompare(b, 'fr'),
+        )
+  const activeSub = subFilters.includes(subFilter) ? subFilter : ''
+  const matches = (i) =>
+    activeFilter === 'Tous' ||
+    (activeFilter === FAVORITES ? i.hearts > 0 : i.category === activeFilter && (!activeSub || i.subcategory === activeSub))
+  const addSubcategories = category && category !== NEW_CATEGORY ? subcategoryOptions(category) : []
   const shown = items.filter(matches).slice().sort(SORTS[sort].compare)
   const total = items.filter((i) => !i.bought).reduce((sum, i) => sum + toNumber(i.price), 0)
 
@@ -532,7 +638,7 @@ export default function App() {
             <select
               id="category"
               value={category}
-              onChange={(e) => setCategory(e.target.value)}
+              onChange={(e) => chooseCategory(e.target.value)}
               required
               className={`h-12 min-w-0 flex-1 rounded-xl border border-line bg-surface px-3 text-base focus:border-gold focus:outline-none ${category ? 'text-ink' : 'text-muted'}`}
             >
@@ -551,6 +657,24 @@ export default function App() {
                 className="h-12 min-w-0 flex-1 rounded-xl border border-line bg-surface px-3 text-base text-ink placeholder:text-muted focus:border-gold focus:outline-none"
               />
             )}
+            {addSubcategories.length > 0 && (
+              <>
+                <label className="sr-only" htmlFor="subcategory">Sous-catégorie</label>
+                <select
+                  id="subcategory"
+                  value={subcategory}
+                  onChange={(e) => {
+                    setSubcategory(e.target.value)
+                    touched.current.subcategory = true
+                  }}
+                  className={`h-12 min-w-0 flex-1 rounded-xl border border-line bg-surface px-3 text-base focus:border-gold focus:outline-none ${subcategory ? 'text-ink' : 'text-muted'}`}
+                >
+                  <option value="">Type…</option>
+                  {addSubcategories.map((c) => <option key={c} value={c}>{c}</option>)}
+                  <option value={NEW_CATEGORY}>+ Autre…</option>
+                </select>
+              </>
+            )}
             <button
               disabled={loading}
               aria-label="Ajouter l'article"
@@ -559,6 +683,16 @@ export default function App() {
               {loading ? <span className="size-5 animate-spin rounded-full border-2 border-night border-t-transparent" /> : <PlusIcon className="size-6" />}
             </button>
           </div>
+          {subcategory === NEW_CATEGORY && addSubcategories.length > 0 && (
+            <input
+              aria-label="Nom de la sous-catégorie"
+              placeholder="Nom de la sous-catégorie"
+              value={newSubcategory}
+              onChange={(e) => setNewSubcategory(e.target.value)}
+              autoFocus
+              className="h-12 min-w-0 rounded-xl border border-line bg-surface px-3 text-base text-ink placeholder:text-muted focus:border-gold focus:outline-none"
+            />
+          )}
         </form>
         {message && <p className="m-0 text-sm text-muted">{message}</p>}
 
@@ -568,7 +702,10 @@ export default function App() {
               {['Tous', ...(hasFavorites ? [FAVORITES] : []), ...categories].map((c) => (
                 <button
                   key={c}
-                  onClick={() => setFilter(c)}
+                  onClick={() => {
+                    setFilter(c)
+                    setSubFilter('')
+                  }}
                   aria-pressed={c === activeFilter}
                   className={`flex h-9 shrink-0 items-center gap-1.5 rounded-full border px-3.5 text-sm ${c === activeFilter ? 'border-gold bg-gold font-semibold text-night' : 'border-line bg-surface text-ink'}`}
                 >
@@ -583,6 +720,20 @@ export default function App() {
                 </button>
               ))}
             </div>
+            {subFilters.length > 0 && (
+              <div className="no-scrollbar -mx-5 flex gap-2 overflow-x-auto px-5">
+                {['', ...subFilters].map((c) => (
+                  <button
+                    key={c || 'all'}
+                    onClick={() => setSubFilter(c)}
+                    aria-pressed={c === activeSub}
+                    className={`flex h-8 shrink-0 items-center rounded-full border px-3 text-[13px] ${c === activeSub ? 'border-gold text-gold' : 'border-line text-muted'}`}
+                  >
+                    {c || 'Toutes'}
+                  </button>
+                ))}
+              </div>
+            )}
             <div className="flex items-center justify-between gap-2 text-sm text-muted">
               <span>{shown.length} article{shown.length > 1 ? 's' : ''}</span>
               <label className="flex items-center gap-2">

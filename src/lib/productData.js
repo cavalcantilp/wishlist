@@ -77,14 +77,33 @@ function imagesOf(product) {
     .filter((url) => /^https?:\/\//.test(url))
 }
 
+/** Noms des étapes du fil d'Ariane (BreadcrumbList), utiles pour deviner la catégorie. */
+function breadcrumbOf(node, seen = new Set()) {
+  if (!node || typeof node !== 'object' || seen.has(node)) return ''
+  seen.add(node)
+  if (!Array.isArray(node) && typesOf(node).includes('BreadcrumbList')) {
+    return []
+      .concat(node.itemListElement ?? [])
+      .map((step) => text(step?.name ?? step?.item?.name ?? ''))
+      .filter(Boolean)
+      .join(' / ')
+  }
+  for (const value of Object.values(node)) {
+    const found = breadcrumbOf(value, seen)
+    if (found) return found
+  }
+  return ''
+}
+
 /**
  * @param raw contenu des balises <script type="application/ld+json"> (chaîne ou tableau de chaînes)
  * @param pageUrl adresse de la page, pour corriger une devise manifestement erronée
  */
 export function readProductData(raw, pageUrl) {
   const blocks = [].concat(raw ?? []).map(parseBlock).filter(Boolean)
+  const breadcrumb = breadcrumbOf(blocks)
   const product = findProduct(blocks)
-  if (!product) return {}
+  if (!product) return breadcrumb ? { category: breadcrumb } : {}
   let { price, currency } = priceOf(firstOffer(product))
 
   // Certaines boutiques européennes déclarent par erreur « USD » alors qu'elles affichent des euros.
@@ -103,5 +122,6 @@ export function readProductData(raw, pageUrl) {
     material: text(product.material),
     origin: text(product.countryOfOrigin ?? product.countryOfAssembly),
     photos: imagesOf(product),
+    category: [text(product.category), breadcrumb].filter(Boolean).join(' / '),
   }
 }
