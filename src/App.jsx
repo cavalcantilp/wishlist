@@ -6,7 +6,7 @@ import { readMaterial, readOrigin } from './lib/pageText'
 import { readProductData } from './lib/productData'
 import { useAuth } from './state/AuthContext'
 import { EMPTY_ITEM, useData } from './state/DataContext'
-import { DEFAULT_CATEGORIES, guessCategory, subcategoriesOf } from './lib/categories'
+import { DEFAULT_CATEGORIES, guessCategory, hasMaterial, subcategoriesOf } from './lib/categories'
 import { imageList, isImageUrl, photoKey, withoutRemoved } from './lib/images'
 import { productImages } from './lib/pageImages'
 import { supabase } from './lib/supabase'
@@ -294,8 +294,12 @@ function EditForm({ item, onSave, onCancel }) {
           </datalist>
         </Field>
       </div>
-      <Field label={t('materialClothes')}><input className={inputClass} value={draft.material} onChange={set('material')} placeholder={t('materialExample')} /></Field>
-      <Field label={t('origin')}><input className={inputClass} value={draft.origin} onChange={set('origin')} placeholder={t('originExample')} /></Field>
+      {hasMaterial(draft.category) && (
+        <>
+          <Field label={t('materialClothes')}><input className={inputClass} value={draft.material} onChange={set('material')} placeholder={t('materialExample')} /></Field>
+          <Field label={t('origin')}><input className={inputClass} value={draft.origin} onChange={set('origin')} placeholder={t('originExample')} /></Field>
+        </>
+      )}
       <Field label={t('personalNote')}>
         <textarea rows={2} className={`${inputClass} h-auto py-2`} value={draft.note} onChange={set('note')} placeholder={t('noteExample')} />
       </Field>
@@ -443,8 +447,8 @@ function ItemRow({ item, open, onToggle, onUpdate, onDelete, drag, likers = [], 
               <dl className="m-0 flex flex-col gap-1.5 border-y border-line py-2.5">
                 <Spec label={t('brand')} value={item.brand} />
                 <Spec label={t('category')} value={[item.category, item.subcategory].filter(Boolean).map(tc).join(' › ')} />
-                <Spec label={t('material')} value={item.material} />
-                <Spec label={t('origin')} value={item.origin} />
+                {hasMaterial(item.category) && <Spec label={t('material')} value={item.material} />}
+                {hasMaterial(item.category) && <Spec label={t('origin')} value={item.origin} />}
                 <Spec label={t('site')} value={item.site} />
               </dl>
               {likers.length > 0 && (

@@ -123,3 +123,6 @@ export function guessCategory({ title = '', url = '', description = '', breadcru
   }
   return best ? { category: best.category, subcategory: best.subcategory } : { category, subcategory: '' }
 }
+
+/** Matière et provenance n'ont de sens que pour les vêtements. */
+export const hasMaterial = (category) => category === 'Vêtements'

@@ -4,6 +4,7 @@ import { useSocial } from '../../state/SocialContext'
 import { CroppedImage } from '../ProductImage'
 import { PullToRefresh } from '../PullToRefresh'
 import { ChevronIcon, GiftIcon, HeartShape, ImageIcon, LinkIcon, Photos, SORTS, Spec, ThumbIcon, formatPrice, likersText } from '../shared'
+import { hasMaterial } from '../../lib/categories'
 import { Avatar, displayName } from './Avatar'
 
 const FRIEND_SORTS = { ...SORTS, manual: { ...SORTS.manual, label: 'sortFriend' } }
@@ -58,8 +59,8 @@ function FriendItem({ item, open, onToggle, likers, liked, onLike, gift, friendN
           <dl className="m-0 flex flex-col gap-1.5 border-y border-line py-2.5">
             <Spec label={t('brand')} value={item.brand} />
             <Spec label={t('category')} value={[item.category, item.subcategory].filter(Boolean).map(tc).join(' › ')} />
-            <Spec label={t('material')} value={item.material} />
-            <Spec label={t('origin')} value={item.origin} />
+            {hasMaterial(item.category) && <Spec label={t('material')} value={item.material} />}
+            {hasMaterial(item.category) && <Spec label={t('origin')} value={item.origin} />}
             <Spec label={t('site')} value={item.site} />
             {item.bought && <Spec label={t('status')} value={t('alreadyBought')} />}
           </dl>

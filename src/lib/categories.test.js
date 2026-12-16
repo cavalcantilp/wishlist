@@ -30,3 +30,10 @@ test('rien de reconnaissable', () => {
   assert.deepEqual(guessCategory({ title: 'Article mystère' }), { category: '', subcategory: '' })
   assert.ok(subcategoriesOf('Vêtements').includes('Pantalon'))
 })
+
+test('matière et provenance : uniquement pour les vêtements', async () => {
+  const { hasMaterial } = await import('./categories.js')
+  assert.equal(hasMaterial('Vêtements'), true)
+  assert.equal(hasMaterial('Maison'), false)
+  assert.equal(hasMaterial(''), false)
+})
