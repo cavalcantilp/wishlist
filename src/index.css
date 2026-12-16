@@ -15,7 +15,8 @@
   --color-line: #2e2956;    /* dérivé du Velours Nocturne */
 }
 
-html { background: var(--color-night); color-scheme: dark; }
-body { margin: 0; -webkit-tap-highlight-color: transparent; }
+/* Pas de « tirer pour recharger » du navigateur : l'appli gère elle-même l'actualisation (liste d'un ami). */
+html { background: var(--color-night); color-scheme: dark; overscroll-behavior-y: none; }
+body { margin: 0; -webkit-tap-highlight-color: transparent; overscroll-behavior-y: none; }
 .no-scrollbar { scrollbar-width: none; }
 .no-scrollbar::-webkit-scrollbar { display: none; }

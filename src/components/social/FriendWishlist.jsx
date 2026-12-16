@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { currentLocale, useLanguage } from '../../i18n'
 import { useSocial } from '../../state/SocialContext'
 import { CroppedImage } from '../ProductImage'
+import { PullToRefresh } from '../PullToRefresh'
 import { ChevronIcon, GiftIcon, HeartShape, ImageIcon, LinkIcon, Photos, SORTS, Spec, ThumbIcon, formatPrice, likersText } from '../shared'
 import { Avatar, displayName } from './Avatar'
 
@@ -107,7 +108,7 @@ function FriendItem({ item, open, onToggle, likers, liked, onLike, gift, friendN
 
 /** Liste d'un ami, en lecture seule, avec les « J'aime ». */
 export function FriendWishlist({ link, onBack }) {
-  const { me, profile, friends, friendList, toggleLike, toggleGift, removeLink } = useSocial()
+  const { me, profile, friends, friendList, toggleLike, toggleGift, removeLink, refresh } = useSocial()
   const { t, tc } = useLanguage()
   const friend = link.profile
   const [state, setState] = useState({ loading: true, error: '', items: [], likes: [], gifts: [] })
@@ -182,6 +183,8 @@ export function FriendWishlist({ link, onBack }) {
 
   return (
     <div className="flex flex-col gap-4">
+      {/* Tirer vers le bas : sa liste est relue, on reste dessus. */}
+      <PullToRefresh onRefresh={() => Promise.all([load(), refresh()])} />
       <div className="flex items-center gap-3">
         <button onClick={onBack} aria-label={t('backToFriends')} className="-ml-2 flex size-11 items-center justify-center text-muted">
           <ChevronIcon className="size-6 rotate-90" />

@@ -6,6 +6,8 @@ const s = (n) => (n > 1 ? 's' : '')
 
 export const STRINGS = {
   fr: {
+    pullToRefresh: 'Tirer pour actualiser',
+    refreshing: 'Actualisation…',
     photosSelected: (n) => `${n} photo${n > 1 ? 's' : ''} sélectionnée${n > 1 ? 's' : ''}`,
     selectAll: 'Tout',
     selectNone: 'Aucune',
@@ -205,6 +207,8 @@ export const STRINGS = {
   },
 
   en: {
+    pullToRefresh: 'Pull to refresh',
+    refreshing: 'Refreshing…',
     photosSelected: (n) => `${n} photo${n > 1 ? 's' : ''} selected`,
     selectAll: 'All',
     selectNone: 'None',
@@ -404,6 +408,8 @@ export const STRINGS = {
   },
 
   br: {
+    pullToRefresh: 'Puxe para atualizar',
+    refreshing: 'Atualizando…',
     photosSelected: (n) => `${n} foto${n > 1 ? 's' : ''} selecionada${n > 1 ? 's' : ''}`,
     selectAll: 'Todas',
     selectNone: 'Nenhuma',
@@ -603,6 +609,8 @@ export const STRINGS = {
   },
 
   es: {
+    pullToRefresh: 'Desliza para actualizar',
+    refreshing: 'Actualizando…',
     photosSelected: (n) => `${n} foto${n > 1 ? 's' : ''} seleccionada${n > 1 ? 's' : ''}`,
     selectAll: 'Todas',
     selectNone: 'Ninguna',
@@ -802,6 +810,8 @@ export const STRINGS = {
   },
 
   it: {
+    pullToRefresh: 'Trascina per aggiornare',
+    refreshing: 'Aggiornamento…',
     photosSelected: (n) => `${n} foto selezionat${n > 1 ? 'e' : 'a'}`,
     selectAll: 'Tutte',
     selectNone: 'Nessuna',
