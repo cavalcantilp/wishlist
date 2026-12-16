@@ -12,6 +12,7 @@ export const EMPTY_ITEM = {
   origin: '',
   site: '',
   photos: [],
+  cover: '',
   bought: false,
   hearts: 0,
   note: '',

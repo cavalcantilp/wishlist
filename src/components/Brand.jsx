@@ -10,11 +10,13 @@ export function Brand({ size = 'md' }) {
   return (
     <span className={`flex items-center font-display font-bold tracking-tight text-ink ${big ? 'flex-col gap-3 text-4xl' : 'gap-2.5 text-[28px]'}`}>
       <img src={`${import.meta.env.BASE_URL}logo-lamp.png`} alt="" className={big ? 'h-24 w-auto' : 'h-9 w-auto'} />
-      <span aria-label="Wishlist">
+      <span className="sr-only">Wishlist</span>
+      {/* Le « i » de « list » est sans point (ı) : l'étincelle dorée prend la place du point. */}
+      <span aria-hidden="true">
         Wishl
         <span className="relative">
-          i
-          <SparkleIcon className={`absolute top-[-0.12em] left-1/2 -translate-x-1/2 text-gold ${big ? 'size-4' : 'size-3'}`} />
+          ı
+          <SparkleIcon className="absolute top-[0.06em] left-1/2 size-[0.36em] -translate-x-1/2 text-gold" />
         </span>
         st
       </span>

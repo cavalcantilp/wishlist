@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Brand } from './components/Brand'
+import { readMaterial, readOrigin } from './lib/pageText'
 import { readProductData } from './lib/productData'
 import { useAuth } from './state/AuthContext'
 import { EMPTY_ITEM, useData } from './state/DataContext'
@@ -28,28 +29,59 @@ function comparePrice(a, b, direction) {
   return (pa - pb) * direction
 }
 
-// Lit titre, marque, prix et photos d'une page via l'API publique Microlink (compatible CORS) :
-// balises og:/product: et données produit structurées (JSON-LD).
-async function callMicrolink(url, withStructuredData) {
+// Lit titre, marque, prix, photos, provenance et matière d'une page via l'API publique Microlink
+// (compatible CORS) : balises og:/product:, données produit structurées (JSON-LD) et texte descriptif.
+const DESCRIPTION_SELECTOR = [
+  '[itemprop="description"]',
+  '.woocommerce-product-details__short-description',
+  '.product-details',
+  '.product-description',
+  '.product__description',
+  '.product-info',
+  '[class*="product-info"]',
+  '.description',
+  '#description',
+].join(', ')
+
+const GALLERY_SELECTOR = [
+  '.woocommerce-product-gallery img',
+  '[class*="product-gallery"] img',
+  '[class*="product__media"] img',
+  '[class*="product-image"] img',
+].join(', ')
+
+async function callMicrolink(url, extended) {
   const api = new URL('https://api.microlink.io/')
   api.searchParams.set('url', url)
-  const rules = {
-    price: 'meta[property$="price:amount"]',
-    currency: 'meta[property$="price:currency"]',
-    brand: 'meta[property$="brand"]',
+  const rule = (key, prop, selector, attr) => {
+    api.searchParams.set(`data.${key}.${prop}`, selector)
+    api.searchParams.set(`data.${key}.attr`, attr)
   }
-  for (const [key, selector] of Object.entries(rules)) {
-    api.searchParams.set(`data.${key}.selector`, selector)
-    api.searchParams.set(`data.${key}.attr`, 'content')
+  rule('price', 'selector', 'meta[property$="price:amount"]', 'content')
+  rule('currency', 'selector', 'meta[property$="price:currency"]', 'content')
+  rule('brand', 'selector', 'meta[property$="brand"]', 'content')
+  if (extended) {
+    rule('ldjson', 'selectorAll', 'script[type="application/ld+json"]', 'html')
+    rule('ogimages', 'selectorAll', 'meta[property="og:image"]', 'content')
+    rule('gallery', 'selectorAll', GALLERY_SELECTOR, 'src')
+    rule('details', 'selector', DESCRIPTION_SELECTOR, 'text')
   }
-  if (withStructuredData) {
-    api.searchParams.set('data.ldjson.selectorAll', 'script[type="application/ld+json"]')
-    api.searchParams.set('data.ldjson.attr', 'html')
-  }
-  const res = await fetch(api, { signal: AbortSignal.timeout(15000) })
+  const res = await fetch(api, { signal: AbortSignal.timeout(20000) })
   const json = await res.json()
   if (json.status !== 'success') throw new Error(json.message || 'Échec de la récupération')
   return json.data
+}
+
+const asList = (value) => [].concat(value ?? []).flat()
+
+function imageList(...sources) {
+  const seen = new Set()
+  return sources
+    .flatMap(asList)
+    .map((img) => (typeof img === 'string' ? img : img?.url ?? ''))
+    .filter((src) => /^https?:\/\//.test(src) && !/\.svg(\?|$)/i.test(src))
+    .filter((src) => !seen.has(src) && seen.add(src))
+    .slice(0, 12)
 }
 
 async function fetchMetadata(url) {
@@ -57,21 +89,36 @@ async function fetchMetadata(url) {
   try {
     d = await callMicrolink(url, true)
   } catch {
-    // Si la lecture des données structurées est refusée, on retente avec les balises seules.
+    // Si les règles avancées sont refusées, on retente avec les balises seules.
     d = await callMicrolink(url, false)
   }
   const product = readProductData(d.ldjson, url)
-  const ogImage = d.image?.url ? [d.image.url] : []
+  const texts = [asList(d.details).join(' '), d.description ?? ''].filter(Boolean)
+  const fromText = (read) => texts.map(read).find(Boolean) || ''
   return {
     title: d.title || product.title || '',
-    brand: product.brand || d.brand || '',
+    // À défaut de marque déclarée, le nom du site (souvent la marque pour une boutique en propre).
+    brand: product.brand || d.brand || d.publisher || '',
     price: product.price || (d.price ? String(d.price) : ''),
     currency: (product.price && product.currency) || d.currency || 'EUR',
-    material: product.material || '',
-    origin: product.origin || '',
+    material: product.material || fromText(readMaterial),
+    origin: product.origin || fromText(readOrigin),
     site: new URL(url).hostname.replace(/^www\./, ''),
-    photos: product.photos?.length ? product.photos.slice(0, 8) : ogImage,
+    photos: imageList(product.photos, d.ogimages, d.image, d.gallery),
   }
+}
+
+/** Complète un article avec une nouvelle lecture de sa page, sans écraser ce qui est déjà rempli. */
+function mergeFetched(item, fetched) {
+  const merged = { ...item, photos: imageList(item.photos, fetched.photos) }
+  for (const key of ['title', 'brand', 'material', 'origin']) {
+    if (!merged[key] && fetched[key]) merged[key] = fetched[key]
+  }
+  if (!merged.price && fetched.price) {
+    merged.price = fetched.price
+    merged.currency = fetched.currency
+  }
+  return merged
 }
 
 function toNumber(price) {
@@ -154,6 +201,7 @@ function EditForm({ item, onSave, onCancel }) {
   return (
     <form onSubmit={save} className="flex flex-col gap-3">
       <Field label="Titre"><input className={inputClass} value={draft.title} onChange={set('title')} /></Field>
+      <Field label="Lien de l'article"><input type="url" inputMode="url" className={inputClass} value={draft.url} onChange={set('url')} /></Field>
       <Field label="Marque"><input className={inputClass} value={draft.brand} onChange={set('brand')} /></Field>
       <div className="grid grid-cols-[2fr_1fr] gap-2">
         <Field label="Prix"><input className={inputClass} inputMode="decimal" value={draft.price} onChange={set('price')} /></Field>
@@ -178,8 +226,14 @@ function EditForm({ item, onSave, onCancel }) {
   )
 }
 
-function Photos({ photos, title }) {
-  const [main, setMain] = useState(0)
+const StarIcon = ({ className }) => (
+  <svg viewBox="0 0 24 24" className={className} fill="currentColor" aria-hidden="true">
+    <path d="M12 0c.6 6.2 5.8 11.4 12 12-6.2.6-11.4 5.8-12 12-.6-6.2-5.8-11.4-12-12C6.2 11.4 11.4 6.2 12 0z" />
+  </svg>
+)
+
+/** Grande photo + vignettes ; toucher une vignette la choisit comme photo affichée dans la liste. */
+function Photos({ photos, cover, title, onChooseCover }) {
   if (!photos.length) {
     return (
       <div className="flex h-28 items-center justify-center rounded-xl bg-photo text-muted">
@@ -187,23 +241,32 @@ function Photos({ photos, title }) {
       </div>
     )
   }
-  const current = photos[Math.min(main, photos.length - 1)]
+  const current = photos.includes(cover) ? cover : photos[0]
   return (
     <div className="flex flex-col gap-2">
       <img src={current} alt={title} className="aspect-[4/3] w-full rounded-xl bg-photo object-contain" />
       {photos.length > 1 && (
-        <div className="no-scrollbar flex gap-2 overflow-x-auto">
-          {photos.map((src, i) => (
-            <button
-              key={src + i}
-              onClick={() => setMain(i)}
-              aria-label={`Photo ${i + 1}`}
-              className={`size-14 shrink-0 overflow-hidden rounded-lg border-2 bg-photo ${src === current ? 'border-gold' : 'border-transparent'}`}
-            >
-              <img src={src} alt="" className="size-full object-cover" />
-            </button>
-          ))}
-        </div>
+        <>
+          <div className="no-scrollbar flex gap-2 overflow-x-auto">
+            {photos.map((src, i) => (
+              <button
+                key={src}
+                onClick={() => onChooseCover(src)}
+                aria-label={`Photo ${i + 1}${src === current ? ', affichée dans la liste' : ''}`}
+                aria-pressed={src === current}
+                className={`relative size-16 shrink-0 overflow-hidden rounded-lg border-2 bg-photo ${src === current ? 'border-gold' : 'border-transparent'}`}
+              >
+                <img src={src} alt="" className="size-full object-cover" loading="lazy" />
+                {src === current && (
+                  <span className="absolute top-1 right-1 flex size-5 items-center justify-center rounded-full bg-night/80">
+                    <StarIcon className="size-3 text-gold" />
+                  </span>
+                )}
+              </button>
+            ))}
+          </div>
+          <p className="m-0 text-xs text-muted">Touchez une photo pour l'afficher dans la liste.</p>
+        </>
       )}
     </div>
   )
@@ -221,7 +284,23 @@ function Spec({ label, value }) {
 
 function ItemRow({ item, open, onToggle, onUpdate, onDelete }) {
   const [editing, setEditing] = useState(false)
-  const thumb = item.photos[0]
+  const [refreshing, setRefreshing] = useState(false)
+  const [refreshMessage, setRefreshMessage] = useState('')
+  const thumb = item.photos.includes(item.cover) ? item.cover : item.photos[0]
+
+  const refresh = async () => {
+    setRefreshing(true)
+    setRefreshMessage('')
+    try {
+      const merged = mergeFetched(item, await fetchMetadata(item.url))
+      const added = merged.photos.length - item.photos.length
+      onUpdate(merged)
+      setRefreshMessage(added > 0 ? `${added} photo${added > 1 ? 's' : ''} ajoutée${added > 1 ? 's' : ''}.` : 'Page relue : rien de nouveau.')
+    } catch {
+      setRefreshMessage('Page illisible pour le moment.')
+    }
+    setRefreshing(false)
+  }
 
   return (
     <li className={`overflow-hidden rounded-2xl border border-line/60 bg-surface transition-opacity ${item.bought && !open ? 'opacity-55' : ''}`}>
@@ -256,7 +335,7 @@ function ItemRow({ item, open, onToggle, onUpdate, onDelete }) {
             />
           ) : (
             <>
-              <Photos photos={item.photos} title={item.title} />
+              <Photos photos={item.photos} cover={item.cover} title={item.title} onChooseCover={(cover) => onUpdate({ ...item, cover })} />
               {item.note && <p className="m-0 font-serif text-sm italic leading-relaxed text-ink/90">« {item.note} »</p>}
               <dl className="m-0 flex flex-col gap-1.5 border-y border-line py-2.5">
                 <Spec label="Marque" value={item.brand} />
@@ -264,6 +343,16 @@ function ItemRow({ item, open, onToggle, onUpdate, onDelete }) {
                 <Spec label="Matière" value={item.material} />
                 <Spec label="Provenance" value={item.origin} />
                 <Spec label="Site" value={item.site} />
+                {item.url && (
+                  <div className="flex gap-3 text-sm leading-snug">
+                    <dt className="w-24 shrink-0 text-muted">Lien</dt>
+                    <dd className="m-0 min-w-0">
+                      <a href={item.url} target="_blank" rel="noreferrer" className="break-all text-ink underline decoration-line underline-offset-4">
+                        {item.url.replace(/^https?:\/\/(www\.)?/, '')}
+                      </a>
+                    </dd>
+                  </div>
+                )}
               </dl>
               <div className="flex gap-2">
                 <button
@@ -279,6 +368,18 @@ function ItemRow({ item, open, onToggle, onUpdate, onDelete }) {
                   Voir
                 </a>
               </div>
+              {item.url && (
+                <div className="flex flex-col items-center gap-1">
+                  <button
+                    onClick={() => void refresh()}
+                    disabled={refreshing}
+                    className="h-11 w-full rounded-xl border border-line text-sm text-ink disabled:opacity-60"
+                  >
+                    {refreshing ? 'Lecture de la page…' : 'Relire la page (photos, marque, provenance)'}
+                  </button>
+                  {refreshMessage && <p className="m-0 text-xs text-muted">{refreshMessage}</p>}
+                </div>
+              )}
               <button
                 onClick={() => confirm('Supprimer cet article ?') && onDelete(item.id)}
                 className="h-10 self-center px-4 text-sm text-muted underline-offset-4 active:underline"
