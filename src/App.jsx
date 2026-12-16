@@ -410,15 +410,15 @@ function ItemRow({ item, open, onToggle, onUpdate, onDelete, drag, likers = [], 
                 title={item.title}
                 onChooseCover={(cover) => onUpdate({ ...item, cover })}
                 onCrop={(src) => setCropping(src)}
-                onDelete={(src) => {
-                  if (!confirm(t('confirmDeletePhoto'))) return
-                  const { [src]: _gone, ...crops } = item.crops ?? {}
+                onDelete={(srcs) => {
+                  if (!confirm(srcs.length > 1 ? t('confirmDeletePhotos', srcs.length) : t('confirmDeletePhoto'))) return false
+                  const crops = Object.fromEntries(Object.entries(item.crops ?? {}).filter(([src]) => !srcs.includes(src)))
                   onUpdate({
                     ...item,
-                    photos: item.photos.filter((p) => p !== src),
-                    cover: item.cover === src ? '' : item.cover,
+                    photos: item.photos.filter((p) => !srcs.includes(p)),
+                    cover: srcs.includes(item.cover) ? '' : item.cover,
                     crops,
-                    removedPhotos: [...new Set([...(item.removedPhotos ?? []), src])],
+                    removedPhotos: [...new Set([...(item.removedPhotos ?? []), ...srcs])],
                   })
                 }}
               />

@@ -6,6 +6,12 @@ const s = (n) => (n > 1 ? 's' : '')
 
 export const STRINGS = {
   fr: {
+    photosSelected: (n) => `${n} photo${n > 1 ? 's' : ''} sélectionnée${n > 1 ? 's' : ''}`,
+    selectAll: 'Tout',
+    selectNone: 'Aucune',
+    deleteSelected: (n) => (n ? `Supprimer (${n})` : 'Supprimer'),
+    confirmDeletePhotos: (n) => `Supprimer ces ${n} photos ?`,
+    selectHint: 'Appui long pour en sélectionner plusieurs.',
     myGifts: "Les cadeaux que j'offre",
     giftFor: (name) => `Pour ${name}`,
     giftUnavailable: 'Plus visible dans sa liste',
@@ -199,6 +205,12 @@ export const STRINGS = {
   },
 
   en: {
+    photosSelected: (n) => `${n} photo${n > 1 ? 's' : ''} selected`,
+    selectAll: 'All',
+    selectNone: 'None',
+    deleteSelected: (n) => (n ? `Delete (${n})` : 'Delete'),
+    confirmDeletePhotos: (n) => `Delete these ${n} photos?`,
+    selectHint: 'Press and hold to select several.',
     myGifts: "Gifts I'm giving",
     giftFor: (name) => `For ${name}`,
     giftUnavailable: 'No longer visible on their list',
@@ -392,6 +404,12 @@ export const STRINGS = {
   },
 
   br: {
+    photosSelected: (n) => `${n} foto${n > 1 ? 's' : ''} selecionada${n > 1 ? 's' : ''}`,
+    selectAll: 'Todas',
+    selectNone: 'Nenhuma',
+    deleteSelected: (n) => (n ? `Excluir (${n})` : 'Excluir'),
+    confirmDeletePhotos: (n) => `Excluir estas ${n} fotos?`,
+    selectHint: 'Toque e segure para selecionar várias.',
     myGifts: 'Presentes que vou dar',
     giftFor: (name) => `Para ${name}`,
     giftUnavailable: 'Não aparece mais na lista',
@@ -585,6 +603,12 @@ export const STRINGS = {
   },
 
   es: {
+    photosSelected: (n) => `${n} foto${n > 1 ? 's' : ''} seleccionada${n > 1 ? 's' : ''}`,
+    selectAll: 'Todas',
+    selectNone: 'Ninguna',
+    deleteSelected: (n) => (n ? `Eliminar (${n})` : 'Eliminar'),
+    confirmDeletePhotos: (n) => `¿Eliminar estas ${n} fotos?`,
+    selectHint: 'Mantén pulsado para seleccionar varias.',
     myGifts: 'Regalos que hago',
     giftFor: (name) => `Para ${name}`,
     giftUnavailable: 'Ya no se ve en su lista',
@@ -778,6 +802,12 @@ export const STRINGS = {
   },
 
   it: {
+    photosSelected: (n) => `${n} foto selezionat${n > 1 ? 'e' : 'a'}`,
+    selectAll: 'Tutte',
+    selectNone: 'Nessuna',
+    deleteSelected: (n) => (n ? `Elimina (${n})` : 'Elimina'),
+    confirmDeletePhotos: (n) => `Eliminare queste ${n} foto?`,
+    selectHint: 'Tieni premuto per selezionarne più di una.',
     myGifts: 'Regali che faccio',
     giftFor: (name) => `Per ${name}`,
     giftUnavailable: 'Non è più visibile nella sua lista',

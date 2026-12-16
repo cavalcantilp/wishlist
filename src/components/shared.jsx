@@ -1,5 +1,5 @@
 // Éléments partagés entre « Ma liste » et les listes des amis.
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { currentLocale, translate as t, useLanguage } from '../i18n'
 import { CroppedImage } from './ProductImage'
 
@@ -79,15 +79,54 @@ export const StarIcon = ({ className }) => (
   </svg>
 )
 
+/** Appui long (≈ ½ s sans bouger) : `fired` indique qu'il a eu lieu, pour ignorer le toucher qui suit. */
+function useLongPress(onLong, ms = 450) {
+  const timer = useRef(null)
+  const origin = useRef(null)
+  const fired = useRef(false)
+  const clear = () => {
+    clearTimeout(timer.current)
+    timer.current = null
+  }
+  const bind = (arg) => ({
+    onPointerDown: (e) => {
+      fired.current = false
+      origin.current = { x: e.clientX, y: e.clientY }
+      clear()
+      timer.current = setTimeout(() => {
+        fired.current = true
+        navigator.vibrate?.(15)
+        onLong(arg)
+      }, ms)
+    },
+    onPointerMove: (e) => {
+      if (origin.current && Math.hypot(e.clientX - origin.current.x, e.clientY - origin.current.y) > 10) clear()
+    },
+    onPointerUp: clear,
+    onPointerCancel: clear,
+    onPointerLeave: clear,
+    // Pas de menu « Enregistrer l'image » du téléphone pendant l'appui long.
+    onContextMenu: (e) => e.preventDefault(),
+  })
+  return { bind, fired }
+}
+
+const CheckIcon = (p) => <Icon {...p} strokeWidth={2.5} d={<path d="m5 12.5 4.5 4.5L19 7.5" />} />
+const noCallout = 'select-none [-webkit-touch-callout:none]'
+
 /** Grande photo + vignettes ; toucher une vignette la choisit comme photo affichée dans la liste. */
 // Sans `onChooseCover` (liste d'un ami), toucher une vignette change seulement la grande photo.
+// Avec `onDelete(photos)` : appui long sur une photo → mode sélection pour en supprimer plusieurs d'un coup.
 export function Photos({ photos: all, cover, crops = {}, title, onChooseCover, onCrop, onDelete }) {
   useLanguage()
   const [viewed, setViewed] = useState(null)
+  const [selected, setSelected] = useState(null) // null : mode normal ; sinon les photos cochées
   // Les images qui ne se chargent pas (lien mort, site qui les bloque) sont retirées du choix.
   const [broken, setBroken] = useState([])
   const photos = all.filter((src) => !broken.includes(src))
   const markBroken = (src) => setBroken((list) => (list.includes(src) ? list : [...list, src]))
+  const press = useLongPress((src) => setSelected((list) => list ?? [src]))
+  const longPress = (src) => (onDelete ? press.bind(src) : {})
   if (!photos.length) {
     return (
       <div className="flex h-28 flex-col items-center justify-center gap-1 rounded-xl bg-photo text-muted">
@@ -96,16 +135,68 @@ export function Photos({ photos: all, cover, crops = {}, title, onChooseCover, o
       </div>
     )
   }
+
+  if (selected) {
+    const chosen = selected.filter((src) => photos.includes(src))
+    const toggle = (src) => setSelected(chosen.includes(src) ? chosen.filter((x) => x !== src) : [...chosen, src])
+    const allChosen = chosen.length === photos.length
+    return (
+      <div className="flex flex-col gap-2.5" data-testid="photo-selection">
+        <div className="flex items-center justify-between gap-2">
+          <button onClick={() => setSelected(null)} className="h-9 px-1 text-sm text-muted">
+            {t('cancel')}
+          </button>
+          <span className="text-sm font-semibold text-ink">{t('photosSelected', chosen.length)}</span>
+          <button onClick={() => setSelected(allChosen ? [] : photos)} className="h-9 px-1 text-sm text-gold">
+            {allChosen ? t('selectNone') : t('selectAll')}
+          </button>
+        </div>
+        <div className="grid grid-cols-3 gap-2">
+          {photos.map((src, i) => {
+            const on = chosen.includes(src)
+            return (
+              <button
+                key={src}
+                onClick={() => toggle(src)}
+                role="checkbox"
+                aria-checked={on}
+                aria-label={t('photoN', { n: i + 1, current: false })}
+                className={`relative aspect-square overflow-hidden rounded-lg border-2 bg-photo ${noCallout} ${on ? 'border-gold' : 'border-transparent'}`}
+              >
+                <CroppedImage src={src} crop={crops[src]} width={300} alt="" onBroken={() => markBroken(src)} className={`pointer-events-none transition-opacity ${on ? 'opacity-70' : ''}`} />
+                <span
+                  className={`absolute top-1.5 right-1.5 flex size-6 items-center justify-center rounded-full border-2 ${on ? 'border-gold bg-gold text-night' : 'border-ink/80 bg-night/40'}`}
+                >
+                  {on && <CheckIcon className="size-4" />}
+                </span>
+              </button>
+            )
+          })}
+        </div>
+        <button
+          disabled={!chosen.length}
+          onClick={() => {
+            if (onDelete(chosen) !== false) setSelected(null)
+          }}
+          className="flex h-11 items-center justify-center gap-2 rounded-xl border border-red-300/60 text-sm font-semibold text-red-300 disabled:opacity-40"
+        >
+          <TrashIcon className="size-4" />
+          {t('deleteSelected', chosen.length)}
+        </button>
+      </div>
+    )
+  }
+
   const shown = onChooseCover ? cover : viewed ?? cover
   const current = photos.includes(shown) ? shown : photos[0]
   const choose = onChooseCover ?? setViewed
   return (
     <div className="flex flex-col gap-2">
-      <div className="relative aspect-square w-full overflow-hidden rounded-xl bg-photo">
+      <div className={`relative aspect-square w-full overflow-hidden rounded-xl bg-photo ${noCallout}`} {...longPress(current)}>
         <CroppedImage key={current} src={current} crop={crops[current]} fit="contain" alt={title} onBroken={() => markBroken(current)} />
         {onDelete && (
           <button
-            onClick={() => onDelete(current)}
+            onClick={() => onDelete([current])}
             aria-label={t('deletePhoto')}
             className="absolute bottom-2 left-2 flex h-9 items-center gap-1.5 rounded-full bg-night/75 px-3 text-sm text-ink backdrop-blur"
           >
@@ -130,10 +221,14 @@ export function Photos({ photos: all, cover, crops = {}, title, onChooseCover, o
             {photos.map((src, i) => (
               <button
                 key={src}
-                onClick={() => choose(src)}
+                {...longPress(src)}
+                onClick={() => {
+                  if (press.fired.current) return
+                  choose(src)
+                }}
                 aria-label={t('photoN', { n: i + 1, current: src === current })}
                 aria-pressed={src === current}
-                className={`relative size-16 shrink-0 overflow-hidden rounded-lg border-2 bg-photo ${src === current ? 'border-gold' : 'border-transparent'}`}
+                className={`relative size-16 shrink-0 overflow-hidden rounded-lg border-2 bg-photo ${noCallout} ${src === current ? 'border-gold' : 'border-transparent'}`}
               >
                 <CroppedImage src={src} crop={crops[src]} width={200} alt="" onBroken={() => markBroken(src)} className="pointer-events-none" />
                 {src === current && (
@@ -144,7 +239,7 @@ export function Photos({ photos: all, cover, crops = {}, title, onChooseCover, o
               </button>
             ))}
           </div>
-          {onChooseCover && <p className="m-0 text-xs text-muted">{t('chooseCoverHint')}</p>}
+          {onChooseCover && <p className="m-0 text-xs text-muted">{t('chooseCoverHint')}{onDelete ? ` ${t('selectHint')}` : ''}</p>}
         </>
       )}
       {broken.length > 0 && (
