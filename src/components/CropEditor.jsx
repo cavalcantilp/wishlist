@@ -7,7 +7,7 @@ import { ProductImage } from './ProductImage'
  * Le cadre carré montre exactement ce qui apparaîtra dans la liste.
  */
 export function CropEditor({ src, crop, onSave, onCancel }) {
-  const start = crop?.src === src ? crop : null
+  const start = crop?.ratio ? crop : null
   const [ratio, setRatio] = useState(start?.ratio ?? 0)
   const [view, setView] = useState(start ? clampCrop(start, start.ratio) : DEFAULT_CROP)
   const frameRef = useRef(null)
@@ -58,9 +58,9 @@ export function CropEditor({ src, crop, onSave, onCancel }) {
   const min = ratio ? minZoom(ratio) : 1
 
   return (
-    <div className="fixed inset-0 z-30 flex flex-col items-center justify-center gap-5 bg-night/95 px-6 py-[max(1.5rem,env(safe-area-inset-top))]" role="dialog" aria-label="Recadrer la miniature">
+    <div className="fixed inset-0 z-30 flex flex-col items-center justify-center gap-5 bg-night/95 px-6 py-[max(1.5rem,env(safe-area-inset-top))]" role="dialog" aria-label="Recadrer la photo">
       <div className="flex flex-col items-center gap-1 text-center">
-        <h2 className="m-0 font-display text-xl font-bold text-ink">Recadrer la miniature</h2>
+        <h2 className="m-0 font-display text-xl font-bold text-ink">Recadrer la photo</h2>
         <p className="m-0 text-sm text-muted">Glissez pour déplacer, pincez pour zoomer.</p>
       </div>
 

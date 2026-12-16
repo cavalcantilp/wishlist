@@ -20,10 +20,13 @@ export function ProductImage({ src, width = 800, onBroken, ...props }) {
   )
 }
 
-/** Miniature carrée : recadrée si l'utilisateur l'a recadrée, sinon photo centrée qui remplit le cadre. */
-export function CroppedImage({ src, crop, className = '', ...props }) {
-  if (crop?.src === src && crop.ratio) {
+/**
+ * Photo dans un cadre carré (`position: relative; overflow: hidden`) : recadrée si l'utilisateur l'a
+ * recadrée, sinon centrée — `fit="cover"` remplit le cadre, `fit="contain"` montre la photo entière.
+ */
+export function CroppedImage({ src, crop, fit = 'cover', className = '', ...props }) {
+  if (crop?.ratio) {
     return <ProductImage src={src} style={cropStyle(crop, crop.ratio)} className={className} {...props} />
   }
-  return <ProductImage src={src} className={`size-full object-cover ${className}`} {...props} />
+  return <ProductImage src={src} className={`size-full ${fit === 'contain' ? 'object-contain' : 'object-cover'} ${className}`} {...props} />
 }

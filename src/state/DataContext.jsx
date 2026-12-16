@@ -14,7 +14,8 @@ export const EMPTY_ITEM = {
   site: '',
   photos: [],
   cover: '',
-  crop: null,
+  // Recadrage de chaque photo : { [adresse]: { zoom, cx, cy, ratio } }
+  crops: {},
   bought: false,
   hearts: 0,
   note: '',
@@ -23,7 +24,15 @@ export const EMPTY_ITEM = {
 const ITEMS_KEY = 'items.v1'
 
 function normalize(items) {
-  return Array.isArray(items) ? items.filter((i) => i && i.id).map((item) => ({ ...EMPTY_ITEM, ...item })) : []
+  if (!Array.isArray(items)) return []
+  return items
+    .filter((i) => i && i.id)
+    .map(({ crop, ...item }) => {
+      const result = { ...EMPTY_ITEM, ...item, crops: { ...(item.crops ?? {}) } }
+      // Ancien format : un seul recadrage, celui de la miniature.
+      if (crop?.src && !result.crops[crop.src]) result.crops[crop.src] = crop
+      return result
+    })
 }
 
 const DataContext = createContext(null)

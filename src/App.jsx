@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Brand } from './components/Brand'
 import { CropEditor } from './components/CropEditor'
-import { CroppedImage, ProductImage } from './components/ProductImage'
+import { CroppedImage } from './components/ProductImage'
 import { readMaterial, readOrigin } from './lib/pageText'
 import { readProductData } from './lib/productData'
 import { useAuth } from './state/AuthContext'
@@ -336,7 +336,7 @@ const StarIcon = ({ className }) => (
 )
 
 /** Grande photo + vignettes ; toucher une vignette la choisit comme photo affichée dans la liste. */
-function Photos({ photos: all, cover, title, onChooseCover, onCrop }) {
+function Photos({ photos: all, cover, crops = {}, title, onChooseCover, onCrop }) {
   // Les images qui ne se chargent pas (lien mort, site qui les bloque) sont retirées du choix.
   const [broken, setBroken] = useState([])
   const photos = all.filter((src) => !broken.includes(src))
@@ -352,7 +352,17 @@ function Photos({ photos: all, cover, title, onChooseCover, onCrop }) {
   const current = photos.includes(cover) ? cover : photos[0]
   return (
     <div className="flex flex-col gap-2">
-      <ProductImage key={current} src={current} alt={title} onBroken={() => markBroken(current)} className="aspect-[4/3] w-full rounded-xl bg-photo object-contain" />
+      <div className="relative aspect-square w-full overflow-hidden rounded-xl bg-photo">
+        <CroppedImage key={current} src={current} crop={crops[current]} fit="contain" alt={title} onBroken={() => markBroken(current)} />
+        <button
+          onClick={() => onCrop(current)}
+          aria-label="Recadrer cette photo"
+          className="absolute right-2 bottom-2 flex h-9 items-center gap-1.5 rounded-full bg-night/75 px-3 text-sm text-ink backdrop-blur"
+        >
+          <CropIcon className="size-4" />
+          Recadrer
+        </button>
+      </div>
       {photos.length > 1 && (
         <>
           <div className="no-scrollbar flex gap-2 overflow-x-auto">
@@ -364,7 +374,7 @@ function Photos({ photos: all, cover, title, onChooseCover, onCrop }) {
                 aria-pressed={src === current}
                 className={`relative size-16 shrink-0 overflow-hidden rounded-lg border-2 bg-photo ${src === current ? 'border-gold' : 'border-transparent'}`}
               >
-                <ProductImage src={src} width={200} alt="" onBroken={() => markBroken(src)} className="pointer-events-none size-full object-cover" />
+                <CroppedImage src={src} crop={crops[src]} width={200} alt="" onBroken={() => markBroken(src)} className="pointer-events-none" />
                 {src === current && (
                   <span className="absolute top-1 right-1 flex size-5 items-center justify-center rounded-full bg-night/80">
                     <StarIcon className="size-3 text-gold" />
@@ -376,10 +386,6 @@ function Photos({ photos: all, cover, title, onChooseCover, onCrop }) {
           <p className="m-0 text-xs text-muted">Touchez une photo pour l'afficher dans la liste.</p>
         </>
       )}
-      <button onClick={() => onCrop(current)} className="flex h-10 items-center justify-center gap-2 self-start rounded-xl border border-line px-3.5 text-sm text-ink">
-        <CropIcon className="size-4" />
-        Recadrer la miniature
-      </button>
       {broken.length > 0 && (
         <p className="m-0 text-xs text-muted">
           {broken.length} photo{broken.length > 1 ? 's' : ''} du site impossible{broken.length > 1 ? 's' : ''} à afficher.
@@ -449,7 +455,7 @@ function ItemRow({ item, open, onToggle, onUpdate, onDelete, drag }) {
       >
         <div className="relative flex size-13 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-photo text-muted">
           {thumb ? (
-            <CroppedImage key={thumb} src={thumb} crop={item.crop} width={200} alt="" onBroken={() => setBrokenThumbs((list) => [...list, thumb])} />
+            <CroppedImage key={thumb} src={thumb} crop={item.crops?.[thumb]} width={200} alt="" onBroken={() => setBrokenThumbs((list) => [...list, thumb])} />
           ) : (
             <ImageIcon className="size-6" />
           )}
@@ -479,6 +485,7 @@ function ItemRow({ item, open, onToggle, onUpdate, onDelete, drag }) {
               <Photos
                 photos={item.photos}
                 cover={item.cover}
+                crops={item.crops}
                 title={item.title}
                 onChooseCover={(cover) => onUpdate({ ...item, cover })}
                 onCrop={(src) => setCropping(src)}
@@ -486,11 +493,10 @@ function ItemRow({ item, open, onToggle, onUpdate, onDelete, drag }) {
               {cropping && (
                 <CropEditor
                   src={cropping}
-                  crop={item.crop}
+                  crop={item.crops?.[cropping]}
                   onCancel={() => setCropping(null)}
-                  onSave={(crop) => {
-                    // Recadrer une photo en fait aussi la miniature de la liste.
-                    onUpdate({ ...item, cover: crop.src, crop })
+                  onSave={({ src, ...crop }) => {
+                    onUpdate({ ...item, crops: { ...item.crops, [src]: crop } })
                     setCropping(null)
                   }}
                 />
