@@ -44,4 +44,8 @@ Chaque push sur `main` déploie automatiquement sur GitHub Pages.
 
 - **Masquer à mes amis** : l'œil de chaque article dans « Ma liste » ; pour une catégorie entière, l'œil sous ses filtres.
 - **Je l'offre** : dans la liste d'un ami, on réserve un article pour l'offrir (table `wishlist_gifts`, un seul ami par article).
-  Les autres amis voient qu'il est pris ; le propriétaire de la liste ne le voit jamais.
+  Les autres amis voient qui l'offre. Le propriétaire de la liste voit seulement que « quelqu'un » l'offre (icône cadeau, jamais le nom :
+  il ne peut pas lire `wishlist_gifts`, la fonction `wishlist_my_gifted_items` ne renvoie que les articles concernés) et il est averti
+  avant de marquer l'article acheté ou de le supprimer.
+- **Le donneur est prévenu** : si le propriétaire achète, supprime ou masque l'article, une alerte apparaît dans la cloche du donneur
+  (vérifiée chaque minute et à l'ouverture de l'appli).

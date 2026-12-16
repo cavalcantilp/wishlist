@@ -21,6 +21,7 @@ import { FriendWishlist } from './components/social/FriendWishlist'
 import { ProfileForm } from './components/social/ProfileSetup'
 import {
   EyeIcon,
+  GiftIcon,
   EyeOffIcon,
   ThumbIcon,
   likersText,
@@ -309,7 +310,7 @@ function EditForm({ item, onSave, onCancel }) {
   )
 }
 
-function ItemRow({ item, open, onToggle, onUpdate, onDelete, drag, likers = [], hiddenFromFriends = false, categoryHidden = false }) {
+function ItemRow({ item, open, onToggle, onUpdate, onDelete, drag, likers = [], gifted = false, hiddenFromFriends = false, categoryHidden = false }) {
   const { t, tc } = useLanguage()
   const [editing, setEditing] = useState(false)
   const [cropping, setCropping] = useState(null)
@@ -367,6 +368,11 @@ function ItemRow({ item, open, onToggle, onUpdate, onDelete, drag, likers = [], 
           <span className={`truncate text-[15px] font-semibold text-ink ${item.bought ? 'line-through' : ''}`}>{item.title || item.site}</span>
           <span className="flex items-center gap-2 text-sm font-medium text-muted">
             {formatPrice(item.price, item.currency)}
+            {gifted && !item.bought && (
+              <span className="flex items-center gap-0.5 text-gold" title={t('giftOnMine')}>
+                <GiftIcon className="size-4" />
+              </span>
+            )}
             {likers.length > 0 && (
               <span className="flex items-center gap-0.5 text-gold" title={t('likedBy', likersText(likers))}>
                 <ThumbIcon filled className="size-3.5" />
@@ -447,6 +453,12 @@ function ItemRow({ item, open, onToggle, onUpdate, onDelete, drag, likers = [], 
                   {t('likedBy', likersText(likers))}
                 </p>
               )}
+              {gifted && !item.bought && (
+                <p className="m-0 flex items-center gap-1.5 text-sm text-gold">
+                  <GiftIcon className="size-4" />
+                  {t('giftOnMineNote')}
+                </p>
+              )}
               {hiddenFromFriends && (
                 <p className="m-0 flex items-center gap-1.5 text-sm text-muted">
                   <EyeOffIcon className="size-4" />
@@ -455,7 +467,10 @@ function ItemRow({ item, open, onToggle, onUpdate, onDelete, drag, likers = [], 
               )}
               <div className="flex gap-2">
                 <button
-                  onClick={() => onUpdate({ ...item, bought: !item.bought })}
+                  onClick={() => {
+                    if (!item.bought && gifted && !confirm(t('confirmBoughtGifted'))) return
+                    onUpdate({ ...item, bought: !item.bought })
+                  }}
                   className={`h-11 flex-1 rounded-xl border text-sm font-medium ${item.bought ? 'border-gold bg-gold text-night' : 'border-line text-ink'}`}
                 >
                   {item.bought ? t('toBuyAgain') : t('markBought')}
@@ -483,7 +498,7 @@ function ItemRow({ item, open, onToggle, onUpdate, onDelete, drag, likers = [], 
                 </div>
               )}
               <button
-                onClick={() => confirm(t('confirmDelete')) && onDelete(item.id)}
+                onClick={() => confirm(gifted ? t('confirmDeleteGifted') : t('confirmDelete')) && onDelete(item.id)}
                 className="h-10 self-center px-4 text-sm text-muted underline-offset-4 active:underline"
               >
                 {t('delete')}
@@ -581,7 +596,7 @@ export default function App() {
       hiddenCategories: settings.hiddenCategories.includes(c) ? settings.hiddenCategories.filter((x) => x !== c) : [...settings.hiddenCategories, c],
     })
   const { status } = useSync()
-  const { myLikes, incoming, invite, unread } = useSocial()
+  const { myLikes, incoming, invite, unread, giftedMine } = useSocial()
   const { t, tc } = useLanguage()
   const [notificationsOpen, setNotificationsOpen] = useState(false)
   // Onglets : ma liste / mes amis (un lien d'invitation ouvre directement les amis).
@@ -1038,6 +1053,7 @@ export default function App() {
                 onDelete={deleteItem}
                 drag={dragFor(item, index)}
                 likers={myLikes[item.id] ?? []}
+                gifted={giftedMine.has(item.id)}
                 hiddenFromFriends={item.hidden || settings.hiddenCategories.includes(item.category)}
                 categoryHidden={settings.hiddenCategories.includes(item.category)}
               />

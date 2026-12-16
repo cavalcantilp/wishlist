@@ -3,7 +3,7 @@ import { currentLocale, useLanguage } from '../../i18n'
 import { isIos, isStandalone, pushSupported } from '../../lib/push'
 import { useData } from '../../state/DataContext'
 import { useSocial } from '../../state/SocialContext'
-import { Icon, ThumbIcon } from '../shared'
+import { GiftIcon, Icon, ThumbIcon } from '../shared'
 import { Avatar, displayName } from './Avatar'
 
 export const BellIcon = (p) => (
@@ -24,11 +24,12 @@ function timeAgo(at) {
 
 /** Les « J'aime » reçus sur mes articles ; ceux arrivés depuis la dernière ouverture sont signalés. */
 export function NotificationsPanel({ onClose, onOpenItem }) {
-  const { likeEvents, seenAt, markSeen } = useSocial()
+  const { likeEvents, seenAt, markSeen, giftAlerts, giftSeen } = useSocial()
   const { items } = useData()
   const { t } = useLanguage()
   // Ce qui était « nouveau » à l'ouverture le reste tant que la fenêtre est ouverte.
   const [since] = useState(seenAt)
+  const [seenBefore] = useState(giftSeen)
   useEffect(() => {
     markSeen()
   }, [markSeen])
@@ -45,10 +46,26 @@ export function NotificationsPanel({ onClose, onOpenItem }) {
         className="flex max-h-[80dvh] w-full max-w-xl flex-col gap-3 overflow-y-auto rounded-t-3xl border-t border-line bg-surface px-5 pt-5 pb-[max(1.5rem,env(safe-area-inset-bottom))]"
       >
         <h2 className="m-0 font-display text-xl font-bold text-ink">{t('notifications')}</h2>
-        {events.length === 0 ? (
+        {events.length === 0 && giftAlerts.length === 0 ? (
           <p className="m-0 py-6 text-center font-serif text-sm italic text-muted">{t('noNotifications')}</p>
         ) : (
           <ul className="m-0 flex list-none flex-col gap-1 p-0">
+            {giftAlerts.map((a) => {
+              const fresh = !seenBefore.includes(a.key)
+              const name = displayName(a.profile) || `@${a.profile.username}`
+              const title = a.title || t('anItem')
+              return (
+                <li key={a.key} className="flex items-center gap-3 px-1 py-2">
+                  <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-photo text-gold">
+                    <GiftIcon className="size-5" />
+                  </span>
+                  <span className={`flex-1 text-sm leading-snug ${fresh ? 'font-semibold text-ink' : 'text-ink/85'}`}>
+                    {t(a.kind === 'bought' ? 'giftAlertBought' : 'giftAlertGone', { name, title })}
+                  </span>
+                  {fresh && <span className="size-2.5 shrink-0 rounded-full bg-gold" aria-hidden="true" />}
+                </li>
+              )
+            })}
             {events.map((e) => {
               const item = byId[e.itemId]
               const fresh = e.at > since

@@ -58,6 +58,39 @@ const errorText = (error) => {
   return SERVER_ERRORS[message] ? translate(SERVER_ERRORS[message]) : message
 }
 
+const readList = (key) => {
+  try {
+    return JSON.parse(localStorage.getItem(key) ?? '[]')
+  } catch {
+    return []
+  }
+}
+
+/** Les cadeaux que j'offre, avec l'article tel que l'ami le montre. `known` : la liste de l'ami a pu être lue. */
+async function loadGiftList(me) {
+  const { data: gifts } = await supabase.from('wishlist_gifts').select('owner, item_id, title, created_at').eq('giver', me)
+  if (!gifts?.length) return []
+  const owners = [...new Set(gifts.map((g) => g.owner))]
+  const lists = Object.fromEntries(
+    await Promise.all(
+      owners.map(async (owner) => {
+        const { data } = await supabase.rpc('wishlist_friend_list', { p_friend: owner })
+        return [owner, data ? (data.items ?? []) : null]
+      }),
+    ),
+  )
+  return gifts
+    .map((g) => ({
+      owner: g.owner,
+      itemId: g.item_id,
+      title: g.title,
+      at: g.created_at,
+      known: lists[g.owner] !== null,
+      item: lists[g.owner]?.find((i) => i.id === g.item_id) ?? null,
+    }))
+    .sort((a, b) => (a.at < b.at ? 1 : -1))
+}
+
 export function SocialProvider({ children }) {
   const { user } = useAuth()
   const me = user?.id ?? null
@@ -66,7 +99,11 @@ export function SocialProvider({ children }) {
   const [links, setLinks] = useState([]) // amitiés et demandes, avec le profil de l'autre
   const [myLikes, setMyLikes] = useState({}) // { [itemId]: [profils] } sur mes articles
   const [likeEvents, setLikeEvents] = useState([]) // les mêmes « J'aime », du plus récent au plus ancien
+  const [giftedMine, setGiftedMine] = useState(() => new Set()) // mes articles que « quelqu'un » offre (sans savoir qui)
+  const [giftList, setGiftList] = useState([]) // les cadeaux que j'offre, avec l'état de l'article chez son propriétaire
   const seenKey = `wishlist.notifSeen.${me}`
+  const giftSeenKey = `wishlist.giftAlertsSeen.${me}`
+  const [giftSeen, setGiftSeen] = useState(() => readList(giftSeenKey))
   const [seenAt, setSeenAt] = useState(() => Number(localStorage.getItem(seenKey)) || 0)
   const [pushOn, setPushOn] = useState(false)
   const { lang } = useLanguage()
@@ -108,6 +145,9 @@ export function SocialProvider({ children }) {
       const grouped = {}
       for (const l of likes ?? []) (grouped[l.item_id] ??= []).push(byId[l.liker] ?? { user_id: l.liker, username: '?' })
       setMyLikes(grouped)
+      const [{ data: gifted }, giftRows] = await Promise.all([supabase.rpc('wishlist_my_gifted_items'), loadGiftList(me)])
+      setGiftedMine(new Set(gifted ?? []))
+      setGiftList(giftRows)
       setLikeEvents(
         (likes ?? [])
           .map((l) => ({ itemId: l.item_id, at: new Date(l.created_at).getTime(), profile: byId[l.liker] ?? { user_id: l.liker, username: '?' } }))
@@ -136,9 +176,12 @@ export function SocialProvider({ children }) {
   }, [me, loadProfile, refresh])
 
   useEffect(() => {
-    const start = setTimeout(() => setSeenAt(Number(localStorage.getItem(seenKey)) || 0), 0)
+    const start = setTimeout(() => {
+      setSeenAt(Number(localStorage.getItem(seenKey)) || 0)
+      setGiftSeen(readList(giftSeenKey))
+    }, 0)
     return () => clearTimeout(start)
-  }, [seenKey])
+  }, [seenKey, giftSeenKey])
 
   // Notifications push : état de cet appareil, et langue des messages tenue à jour.
   useEffect(() => {
@@ -154,11 +197,31 @@ export function SocialProvider({ children }) {
     }
   }, [me, lang])
 
+  // Prévenir le donneur : l'article qu'il offre a été acheté, supprimé ou masqué par son propriétaire.
+  const giftAlerts = useMemo(
+    () =>
+      giftList
+        .filter((g) => g.known && (!g.item || g.item.bought))
+        .map((g) => {
+          const kind = g.item ? 'bought' : 'gone'
+          return {
+            key: `${g.owner}:${g.itemId}:${kind}`,
+            kind,
+            title: g.item?.title || g.title || '',
+            profile: links.find((l) => l.other === g.owner)?.profile ?? { username: '?' },
+          }
+        }),
+    [giftList, links],
+  )
+
   const markSeen = useCallback(() => {
     const now = Date.now()
     localStorage.setItem(seenKey, String(now))
     setSeenAt(now)
-  }, [seenKey])
+    const keys = giftAlerts.map((a) => a.key)
+    localStorage.setItem(giftSeenKey, JSON.stringify(keys))
+    setGiftSeen(keys)
+  }, [seenKey, giftSeenKey, giftAlerts])
 
   const setPush = useCallback(async (on) => {
     if (on) await enablePush(currentLanguage())
@@ -244,16 +307,13 @@ export function SocialProvider({ children }) {
   }, [])
 
   const friendList = useCallback(async (friendId) => {
-    const [{ data, error }, { data: likes }, { data: mine }, { data: others }] = await Promise.all([
+    const [{ data, error }, { data: likes }, { data: gifts }] = await Promise.all([
       supabase.rpc('wishlist_friend_list', { p_friend: friendId }),
       supabase.from('wishlist_likes').select('item_id, liker').eq('owner', friendId),
       supabase.from('wishlist_gifts').select('item_id, giver').eq('owner', friendId),
-      supabase.rpc('wishlist_gifted_items', { p_owner: friendId }),
     ])
     if (error) throw new Error(errorText(error))
-    // Les cadeaux des autres sont anonymes : on ne sait que « quelqu'un l'offre », jamais qui.
-    const gifts = [...(mine ?? []), ...(others ?? []).map((item_id) => ({ item_id, giver: null }))]
-    return { items: data?.items ?? [], likes: likes ?? [], gifts }
+    return { items: data?.items ?? [], likes: likes ?? [], gifts: gifts ?? [] }
   }, [])
 
   const toggleLike = useCallback(
@@ -269,32 +329,17 @@ export function SocialProvider({ children }) {
 
   /** « Je l'offre » : réserver (ou libérer) l'article d'un ami. `taken` : un autre ami l'a réservé juste avant. */
   const toggleGift = useCallback(
-    async (owner, itemId, mine) => {
+    async (owner, itemId, mine, title = null) => {
       const { error } = mine
         ? await supabase.from('wishlist_gifts').delete().match({ owner, item_id: itemId, giver: me })
-        : await supabase.from('wishlist_gifts').insert({ owner, item_id: itemId })
+        : await supabase.from('wishlist_gifts').insert({ owner, item_id: itemId, title: title ? String(title).slice(0, 200) : null })
       return { ok: !error, taken: error?.code === '23505' }
     },
     [me],
   )
 
   /** Les cadeaux que j'offre, avec l'article tel que l'ami le montre (null s'il n'est plus visible). */
-  const myGifts = useCallback(async () => {
-    const { data: gifts } = await supabase.from('wishlist_gifts').select('owner, item_id, created_at').eq('giver', me)
-    if (!gifts?.length) return []
-    const owners = [...new Set(gifts.map((g) => g.owner))]
-    const lists = Object.fromEntries(
-      await Promise.all(
-        owners.map(async (owner) => {
-          const { data } = await supabase.rpc('wishlist_friend_list', { p_friend: owner })
-          return [owner, data?.items ?? []]
-        }),
-      ),
-    )
-    return gifts
-      .map((g) => ({ owner: g.owner, itemId: g.item_id, at: g.created_at, item: lists[g.owner]?.find((i) => i.id === g.item_id) ?? null }))
-      .sort((a, b) => (a.at < b.at ? 1 : -1))
-  }, [me])
+  const myGifts = useCallback(() => loadGiftList(me), [me])
 
   const clearInvite = useCallback(() => {
     localStorage.removeItem(INVITE_KEY)
@@ -313,7 +358,10 @@ export function SocialProvider({ children }) {
       outgoing: links.filter((l) => l.status === 'pending' && !l.incoming),
       myLikes,
       likeEvents,
-      unread: likeEvents.filter((e) => e.at > seenAt).length,
+      giftedMine,
+      giftAlerts,
+      giftSeen,
+      unread: likeEvents.filter((e) => e.at > seenAt).length + giftAlerts.filter((a) => !giftSeen.includes(a.key)).length,
       seenAt,
       markSeen,
       pushOn,
@@ -332,7 +380,7 @@ export function SocialProvider({ children }) {
       invite,
       clearInvite,
     }
-  }, [me, profile, profileError, saveProfile, links, myLikes, likeEvents, seenAt, markSeen, pushOn, setPush, uploadAvatar, removeAvatar, refresh, requestFriend, acceptFriend, removeLink, search, friendList, toggleLike, toggleGift, myGifts, invite, clearInvite])
+  }, [me, profile, profileError, saveProfile, links, myLikes, likeEvents, seenAt, giftedMine, giftAlerts, giftSeen, markSeen, pushOn, setPush, uploadAvatar, removeAvatar, refresh, requestFriend, acceptFriend, removeLink, search, friendList, toggleLike, toggleGift, myGifts, invite, clearInvite])
 
   return <SocialContext.Provider value={value}>{children}</SocialContext.Provider>
 }

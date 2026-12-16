@@ -160,7 +160,8 @@ export function FriendWishlist({ link, onBack }) {
     const error = giftError?.itemId === itemId ? giftError.text : ''
     if (!g) return error ? { error } : null
     if (g.giver === me) return { mine: true, label: t('giftByYou'), error }
-    return { mine: false, label: t('giftByFriend'), error }
+    const giver = friends.find((f) => f.other === g.giver)?.profile
+    return { mine: false, label: giver ? t('giftBy', displayName(giver) || `@${giver.username}`) : t('giftByFriend'), error }
   }
 
   const gift = async (itemId) => {
@@ -168,7 +169,7 @@ export function FriendWishlist({ link, onBack }) {
     const before = state.gifts
     setGiftError(null)
     setState((s) => ({ ...s, gifts: mine ? s.gifts.filter((g) => g.item_id !== itemId) : [...s.gifts, { item_id: itemId, giver: me }] }))
-    const { ok, taken } = await toggleGift(link.other, itemId, mine)
+    const { ok, taken } = await toggleGift(link.other, itemId, mine, state.items.find((i) => i.id === itemId)?.title)
     if (ok) return
     // Refusé (un autre ami vient de le réserver, ou réseau) : on revient à l'état du serveur.
     setState((s) => ({ ...s, gifts: before }))

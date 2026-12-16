@@ -1,5 +1,5 @@
 -- « Je l'offre » : un ami réserve un article pour l'offrir. Un seul ami par article.
--- (Remplacé par 20261216f : les autres amis voient seulement que quelqu’un l’offre, jamais qui.)
+-- Les amis du propriétaire voient qui l'offre (pour éviter les doublons) ; le propriétaire, jamais (surprise).
 create table public.wishlist_gifts (
   owner uuid not null references auth.users (id) on delete cascade,
   item_id text not null check (char_length(item_id) between 1 and 64),
