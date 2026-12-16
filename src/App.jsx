@@ -7,7 +7,7 @@ import { readProductData } from './lib/productData'
 import { useAuth } from './state/AuthContext'
 import { EMPTY_ITEM, useData } from './state/DataContext'
 import { DEFAULT_CATEGORIES, guessCategory, subcategoriesOf } from './lib/categories'
-import { imageList, isImageUrl } from './lib/images'
+import { imageList, isImageUrl, photoKey, withoutRemoved } from './lib/images'
 import { productImages } from './lib/pageImages'
 import { supabase } from './lib/supabase'
 import { useSync } from './state/SyncContext'
@@ -212,7 +212,8 @@ function summarize(d, url) {
 
 /** Complète un article avec une nouvelle lecture de sa page, sans écraser ce qui est déjà rempli. */
 function mergeFetched(item, fetched) {
-  const merged = { ...item, photos: imageList(item.photos, fetched.photos) }
+  // Les photos supprimées par l'utilisateur ne reviennent pas à la relecture de la page.
+  const merged = { ...item, photos: withoutRemoved(imageList(item.photos, fetched.photos), item.removedPhotos) }
   for (const key of ['title', 'brand', 'material', 'origin']) {
     if (!merged[key] && fetched[key]) merged[key] = fetched[key]
   }
@@ -265,7 +266,11 @@ function EditForm({ item, onSave, onCancel }) {
   const save = (e) => {
     e.preventDefault()
     const { photosText, ...rest } = draft
-    onSave({ ...rest, photos: photosText.split('\n').map((s) => s.trim()).filter(Boolean) })
+    const photos = photosText.split('\n').map((s) => s.trim()).filter(Boolean)
+    // Adresses effacées ici : retenues comme supprimées ; adresses remises à la main : de nouveau permises.
+    const kept = new Set(photos.map(photoKey))
+    const removed = [...(item.removedPhotos ?? []), ...item.photos.filter((src) => !kept.has(photoKey(src)))].filter((src) => !kept.has(photoKey(src)))
+    onSave({ ...rest, photos, removedPhotos: [...new Set(removed)] })
   }
 
   return (
@@ -405,6 +410,17 @@ function ItemRow({ item, open, onToggle, onUpdate, onDelete, drag, likers = [], 
                 title={item.title}
                 onChooseCover={(cover) => onUpdate({ ...item, cover })}
                 onCrop={(src) => setCropping(src)}
+                onDelete={(src) => {
+                  if (!confirm(t('confirmDeletePhoto'))) return
+                  const { [src]: _gone, ...crops } = item.crops ?? {}
+                  onUpdate({
+                    ...item,
+                    photos: item.photos.filter((p) => p !== src),
+                    cover: item.cover === src ? '' : item.cover,
+                    crops,
+                    removedPhotos: [...new Set([...(item.removedPhotos ?? []), src])],
+                  })
+                }}
               />
               {cropping && (
                 <CropEditor

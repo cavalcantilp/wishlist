@@ -63,6 +63,9 @@ export const GripIcon = ({ className }) => (
     {[6, 12, 18].map((y) => [9, 15].map((x) => <circle key={`${x}-${y}`} cx={x} cy={y} r="1.5" />))}
   </svg>
 )
+export const TrashIcon = (p) => (
+  <Icon {...p} d={<><path d="M4 7h16M10 11v6M14 11v6" /><path d="M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4.5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1V7" /></>} />
+)
 export const CropIcon = (p) => <Icon {...p} d={<path d="M6 2v14a2 2 0 0 0 2 2h14M2 6h14a2 2 0 0 1 2 2v14" />} />
 export const UserIcon = (p) => <Icon {...p} d={<><circle cx="12" cy="8" r="4" /><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6" /></>} />
 
@@ -78,7 +81,7 @@ export const StarIcon = ({ className }) => (
 
 /** Grande photo + vignettes ; toucher une vignette la choisit comme photo affichée dans la liste. */
 // Sans `onChooseCover` (liste d'un ami), toucher une vignette change seulement la grande photo.
-export function Photos({ photos: all, cover, crops = {}, title, onChooseCover, onCrop }) {
+export function Photos({ photos: all, cover, crops = {}, title, onChooseCover, onCrop, onDelete }) {
   useLanguage()
   const [viewed, setViewed] = useState(null)
   // Les images qui ne se chargent pas (lien mort, site qui les bloque) sont retirées du choix.
@@ -100,6 +103,16 @@ export function Photos({ photos: all, cover, crops = {}, title, onChooseCover, o
     <div className="flex flex-col gap-2">
       <div className="relative aspect-square w-full overflow-hidden rounded-xl bg-photo">
         <CroppedImage key={current} src={current} crop={crops[current]} fit="contain" alt={title} onBroken={() => markBroken(current)} />
+        {onDelete && (
+          <button
+            onClick={() => onDelete(current)}
+            aria-label={t('deletePhoto')}
+            className="absolute bottom-2 left-2 flex h-9 items-center gap-1.5 rounded-full bg-night/75 px-3 text-sm text-ink backdrop-blur"
+          >
+            <TrashIcon className="size-4" />
+            {t('delete')}
+          </button>
+        )}
         {onCrop && (
         <button
           onClick={() => onCrop(current)}

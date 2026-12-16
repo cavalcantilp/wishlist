@@ -54,3 +54,16 @@ export function imageList(...sources) {
   }
   return [...best.values()].map((v) => v.src).slice(0, 20)
 }
+
+/** Même photo, quelle que soit sa taille (sert à ne pas faire revenir une photo supprimée). */
+export function photoKey(src) {
+  const url = parse(String(src ?? '').trim())
+  return url ? variant(url).key : String(src)
+}
+
+/** Retire de `photos` celles que l'utilisateur a supprimées (dans n'importe quelle taille). */
+export function withoutRemoved(photos, removed = []) {
+  if (!removed.length) return photos
+  const keys = new Set(removed.map(photoKey))
+  return photos.filter((src) => !keys.has(photoKey(src)))
+}

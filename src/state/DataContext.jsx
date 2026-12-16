@@ -16,6 +16,7 @@ export const EMPTY_ITEM = {
   cover: '',
   // Recadrage de chaque photo : { [adresse]: { zoom, cx, cy, ratio } }
   crops: {},
+  removedPhotos: [], // photos supprimées : elles ne reviennent pas quand on relit la page
   bought: false,
   hearts: 0,
   note: '',

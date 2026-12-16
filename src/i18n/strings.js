@@ -6,6 +6,8 @@ const s = (n) => (n > 1 ? 's' : '')
 
 export const STRINGS = {
   fr: {
+    deletePhoto: 'Supprimer la photo',
+    confirmDeletePhoto: 'Supprimer cette photo ?',
     whatFriendsSeeHint: "Toute votre liste, sauf vos notes et ce que vous masquez : touchez l'œil d'un article dans votre liste, ou choisissez une catégorie dans les filtres pour la masquer entière.",
     hideFromFriends: 'Masquer à mes amis',
     showToFriends: 'Montrer à mes amis',
@@ -192,6 +194,8 @@ export const STRINGS = {
   },
 
   en: {
+    deletePhoto: 'Delete photo',
+    confirmDeletePhoto: 'Delete this photo?',
     whatFriendsSeeHint: 'Your whole list, except your notes and what you hide: tap an item’s eye in your list, or pick a category in the filters to hide all of it.',
     hideFromFriends: 'Hide from my friends',
     showToFriends: 'Show to my friends',
@@ -378,6 +382,8 @@ export const STRINGS = {
   },
 
   br: {
+    deletePhoto: 'Excluir a foto',
+    confirmDeletePhoto: 'Excluir esta foto?',
     whatFriendsSeeHint: 'Toda a sua lista, exceto suas notas e o que você ocultar: toque no olho de um item na sua lista, ou escolha uma categoria nos filtros para ocultá-la inteira.',
     hideFromFriends: 'Ocultar dos meus amigos',
     showToFriends: 'Mostrar aos meus amigos',
@@ -564,6 +570,8 @@ export const STRINGS = {
   },
 
   es: {
+    deletePhoto: 'Eliminar la foto',
+    confirmDeletePhoto: '¿Eliminar esta foto?',
     whatFriendsSeeHint: 'Toda tu lista, excepto tus notas y lo que ocultes: toca el ojo de un artículo en tu lista, o elige una categoría en los filtros para ocultarla entera.',
     hideFromFriends: 'Ocultar a mis amigos',
     showToFriends: 'Mostrar a mis amigos',
@@ -750,6 +758,8 @@ export const STRINGS = {
   },
 
   it: {
+    deletePhoto: 'Elimina la foto',
+    confirmDeletePhoto: 'Eliminare questa foto?',
     whatFriendsSeeHint: "Tutta la tua lista, tranne le note e ciò che nascondi: tocca l'occhio di un articolo nella tua lista, o scegli una categoria nei filtri per nasconderla tutta.",
     hideFromFriends: 'Nascondi ai miei amici',
     showToFriends: 'Mostra ai miei amici',
