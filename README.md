@@ -59,3 +59,6 @@ Chaque push sur `main` déploie automatiquement sur GitHub Pages.
   « Relire la page » propose de la même façon les photos nouvelles, dans la limite des 5.
 - Le prix est aussi lu dans la mise en page (`src/lib/price.js`) : Amazon ne le met ni dans ses données structurées ni dans ses balises meta
   (`.a-price .a-offscreen`, prix barré ignoré). Si Amazon bloque la lecture (page « robot »), le prix reste à saisir à la main.
+- Les photos proposées viennent surtout de la galerie de la page (`src/lib/gallery.js`) : le plus petit bloc de la page affichée qui réunit
+  3 à 15 images différentes. Les images de menus, de pied de page, de fenêtres cachées et celles qui sont des liens vers d'autres pages
+  (produits suggérés, bannières) sont écartées. Essayé sur une vraie page de boutique Shopify (loom.fr) : la galerie de 5 photos est reconnue.

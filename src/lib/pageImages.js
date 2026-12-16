@@ -4,7 +4,7 @@
  * liens vers les photos en grand, données JSON des scripts (sites React, Vue, Nuxt, Shopify…).
  * On garde ensuite celles qui concernent l'article, pas le logo ni les autres produits.
  */
-import { imageList } from './images.js'
+import { imageList, photoKey } from './images.js'
 
 const IMAGE_URL = /(?:https?:)?\/\/[^\s"'<>()\\,]+?\.(?:jpe?g|png|webp|avif)(?:\?[^\s"'<>()\\]*)?(?=[\s"'<>()\\,]|$)/gi
 const ATTRIBUTE = /\s(?:src|srcset|data-[\w-]+|href|content|poster)\s*=\s*["']([^"']+)["']/gi
@@ -83,8 +83,10 @@ function dedupeKeepOrder(list) {
  * @param pageUrl adresse de la page (pour les liens relatifs et les mots de l'article)
  * @param main photos sûres de l'article (données produit, og:image), qui servent de repère
  * @param title titre de l'article
+ * @param gallery galerie repérée dans la page affichée (voir gallery.js), placée juste après les photos sûres
+ * @param excluded clés des images qui ne sont que dans des menus, pieds de page, fenêtres cachées…
  */
-export function productImages(html, pageUrl, { main = [], title = '' } = {}) {
+export function productImages(html, pageUrl, { main = [], title = '', gallery = [], excluded = new Set() } = {}) {
   const anchors = imageList(main)
   const anchorFolders = new Set(anchors.map(folderOf))
   // Mots de l'article : ceux de l'adresse ; ceux du titre seulement si l'adresse n'en a pas (« /p/12345 »).
@@ -98,14 +100,14 @@ export function productImages(html, pageUrl, { main = [], title = '' } = {}) {
   const related = []
   const others = []
   for (const src of allPageImages(html, pageUrl)) {
-    if (NOISE.test(pathOf(src))) continue
+    if (NOISE.test(pathOf(src)) || excluded.has(photoKey(src))) continue
     const pathWords = new Set(tokens(pathOf(src)))
     const shared = words.filter((w) => pathWords.has(w)).length
     if (specificFolders.has(folderOf(src)) || (needed > 0 && shared >= needed)) related.push(src)
     else others.push(src)
   }
 
-  const photos = imageList(anchors, related)
+  const photos = imageList(anchors, gallery.filter((src) => !NOISE.test(pathOf(src))), related)
   // Rien de reconnaissable : on propose quand même les images de la page, au choix de l'utilisateur.
   return photos.length >= 2 ? photos : imageList(photos, others).slice(0, 12)
 }

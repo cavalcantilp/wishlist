@@ -10,6 +10,7 @@ import { EMPTY_ITEM, useData } from './state/DataContext'
 import { readHtmlPrice } from './lib/price'
 import { DEFAULT_CATEGORIES, guessCategory, hasMaterial, subcategoriesOf } from './lib/categories'
 import { imageList, isImageUrl, photoKey, withoutRemoved } from './lib/images'
+import { pageGallery } from './lib/gallery'
 import { productImages } from './lib/pageImages'
 import { supabase } from './lib/supabase'
 import { useSync } from './state/SyncContext'
@@ -208,7 +209,11 @@ function summarize(d, url) {
     origin: product.origin || fromText(readOrigin),
     site: new URL(url).hostname.replace(/^www\./, ''),
     photos: d.html
-      ? productImages(d.html, url, { main: [...asList(product.photos), ...asList(d.ogimages), d.image?.url], title: d.title || product.title })
+      ? productImages(d.html, url, {
+          main: [...asList(product.photos), ...asList(d.ogimages), d.image?.url],
+          title: d.title || product.title,
+          ...pageGallery(new DOMParser().parseFromString(d.html, 'text/html'), url),
+        })
       : imageList(product.photos, d.ogimages, asList(d.zoom).filter(isImageUrl), d.large, d.gallery, d.image),
     // Textes qui servent à deviner catégorie et sous-catégorie (non enregistrés avec l'article).
     clues: { title: d.title || product.title || '', url, breadcrumb: product.category || '', description: texts.join(' ') },
