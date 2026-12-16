@@ -160,8 +160,7 @@ export function FriendWishlist({ link, onBack }) {
     const error = giftError?.itemId === itemId ? giftError.text : ''
     if (!g) return error ? { error } : null
     if (g.giver === me) return { mine: true, label: t('giftByYou'), error }
-    const giver = friends.find((f) => f.other === g.giver)?.profile
-    return { mine: false, label: giver ? t('giftBy', displayName(giver) || `@${giver.username}`) : t('giftByFriend'), error }
+    return { mine: false, label: t('giftByFriend'), error }
   }
 
   const gift = async (itemId) => {

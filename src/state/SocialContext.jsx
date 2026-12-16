@@ -244,13 +244,16 @@ export function SocialProvider({ children }) {
   }, [])
 
   const friendList = useCallback(async (friendId) => {
-    const [{ data, error }, { data: likes }, { data: gifts }] = await Promise.all([
+    const [{ data, error }, { data: likes }, { data: mine }, { data: others }] = await Promise.all([
       supabase.rpc('wishlist_friend_list', { p_friend: friendId }),
       supabase.from('wishlist_likes').select('item_id, liker').eq('owner', friendId),
       supabase.from('wishlist_gifts').select('item_id, giver').eq('owner', friendId),
+      supabase.rpc('wishlist_gifted_items', { p_owner: friendId }),
     ])
     if (error) throw new Error(errorText(error))
-    return { items: data?.items ?? [], likes: likes ?? [], gifts: gifts ?? [] }
+    // Les cadeaux des autres sont anonymes : on ne sait que « quelqu'un l'offre », jamais qui.
+    const gifts = [...(mine ?? []), ...(others ?? []).map((item_id) => ({ item_id, giver: null }))]
+    return { items: data?.items ?? [], likes: likes ?? [], gifts }
   }, [])
 
   const toggleLike = useCallback(
