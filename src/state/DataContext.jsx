@@ -19,9 +19,23 @@ export const EMPTY_ITEM = {
   bought: false,
   hearts: 0,
   note: '',
+  // Masqué à mes amis (le reste de la liste leur est visible).
+  hidden: false,
 }
 
 const ITEMS_KEY = 'items.v1'
+const SETTINGS_KEY = 'settings.v1'
+
+/** Ce que les amis voient : tout, sauf les notes (à moins de les partager) et les catégories masquées. */
+export const DEFAULT_SETTINGS = { shareNotes: false, hiddenCategories: [] }
+
+function normalizeSettings(settings) {
+  const s = settings && typeof settings === 'object' ? settings : {}
+  return {
+    shareNotes: s.shareNotes === true,
+    hiddenCategories: Array.isArray(s.hiddenCategories) ? s.hiddenCategories.filter((c) => typeof c === 'string') : [],
+  }
+}
 
 function normalize(items) {
   if (!Array.isArray(items)) return []
@@ -40,10 +54,16 @@ const DataContext = createContext(null)
 /** Données de la liste, enregistrées sur l'appareil ; le `snapshot` est ce qui est synchronisé dans le cloud. */
 export function DataProvider({ children }) {
   const [items, setItems] = useState(() => normalize(load(ITEMS_KEY, [])))
+  const [settings, setSettings] = useState(() => normalizeSettings(load(SETTINGS_KEY, DEFAULT_SETTINGS)))
 
   useEffect(() => {
     save(ITEMS_KEY, items)
   }, [items])
+  useEffect(() => {
+    save(SETTINGS_KEY, settings)
+  }, [settings])
+
+  const updateSettings = useCallback((patch) => setSettings((prev) => normalizeSettings({ ...prev, ...patch })), [])
 
   const addItem = useCallback((item) => setItems((prev) => [item, ...prev]), [])
   const updateItem = useCallback((updated) => setItems((prev) => prev.map((i) => (i.id === updated.id ? updated : i))), [])
@@ -67,14 +87,15 @@ export function DataProvider({ children }) {
   const importData = useCallback((data) => {
     if (!data || !Array.isArray(data.items)) return false
     setItems(normalize(data.items))
+    if (data.settings) setSettings(normalizeSettings(data.settings))
     return true
   }, [])
 
-  const snapshot = useMemo(() => ({ version: 1, items }), [items])
+  const snapshot = useMemo(() => ({ version: 1, items, settings }), [items, settings])
 
   const value = useMemo(
-    () => ({ items, snapshot, addItem, updateItem, deleteItem, moveItem, importData }),
-    [items, snapshot, addItem, updateItem, deleteItem, moveItem, importData],
+    () => ({ items, settings, updateSettings, snapshot, addItem, updateItem, deleteItem, moveItem, importData }),
+    [items, settings, updateSettings, snapshot, addItem, updateItem, deleteItem, moveItem, importData],
   )
 
   return <DataContext.Provider value={value}>{children}</DataContext.Provider>

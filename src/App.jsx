@@ -11,29 +11,41 @@ import { imageList, isImageUrl } from './lib/images'
 import { productImages } from './lib/pageImages'
 import { supabase } from './lib/supabase'
 import { useSync } from './state/SyncContext'
+import { useSocial } from './state/SocialContext'
+import { Avatar } from './components/social/Avatar'
+import { FriendsScreen } from './components/social/FriendsScreen'
+import { FriendWishlist } from './components/social/FriendWishlist'
+import { ProfileForm } from './components/social/ProfileSetup'
+import {
+  EyeIcon,
+  EyeOffIcon,
+  ThumbIcon,
+  likersText,
+  ChevronIcon,
+  CropIcon,
+  GripIcon,
+  HeartShape,
+  Icon,
+  ImageIcon,
+  LinkIcon,
+  Photos,
+  PlusIcon,
+  SORTS,
+  Spec,
+  UserIcon,
+  formatPrice,
+  toNumber,
+} from './components/shared'
 
 const NEW_CATEGORY = '__new__'
 
-const SORTS = {
-  manual: { label: 'Mon ordre', compare: () => 0 },
-  recent: { label: 'Plus récents', compare: (a, b) => (b.addedAt ?? 0) - (a.addedAt ?? 0) },
-  priceAsc: { label: 'Prix croissant', compare: (a, b) => comparePrice(a, b, 1) },
-  priceDesc: { label: 'Prix décroissant', compare: (a, b) => comparePrice(a, b, -1) },
-  hearts: { label: 'Coups de cœur', compare: (a, b) => (b.hearts ?? 0) - (a.hearts ?? 0) || (b.addedAt ?? 0) - (a.addedAt ?? 0) },
-}
+const ListIcon = (p) => <Icon {...p} d={<><path d="M9 6h11M9 12h11M9 18h11" /><circle cx="4.5" cy="6" r="1" /><circle cx="4.5" cy="12" r="1" /><circle cx="4.5" cy="18" r="1" /></>} />
+const FriendsIcon = (p) => (
+  <Icon {...p} d={<><circle cx="9" cy="8" r="3.5" /><path d="M2.5 20c.8-3.5 3.4-5.5 6.5-5.5s5.7 2 6.5 5.5" /><path d="M16 4.6a3.5 3.5 0 0 1 0 6.8M18 14.8c1.8.7 3 2.4 3.5 5.2" /></>} />
+)
 
 const MAX_HEARTS = 3
 const FAVORITES = '__favorites__'
-
-// Les articles sans prix restent toujours en fin de liste.
-function comparePrice(a, b, direction) {
-  const pa = a.price === '' ? null : toNumber(a.price)
-  const pb = b.price === '' ? null : toNumber(b.price)
-  if (pa === null && pb === null) return 0
-  if (pa === null) return 1
-  if (pb === null) return -1
-  return (pa - pb) * direction
-}
 
 // Lit titre, marque, prix, photos, provenance et matière d'une page via l'API publique Microlink
 // (compatible CORS) : balises og:/product:, données produit structurées (JSON-LD) et texte descriptif.
@@ -207,38 +219,7 @@ function mergeFetched(item, fetched) {
   return merged
 }
 
-function toNumber(price) {
-  const n = Number(String(price).replace(/\s/g, '').replace(',', '.'))
-  return Number.isFinite(n) ? n : 0
-}
-
-function formatPrice(price, currency = 'EUR') {
-  if (price === '' || price == null) return 'Prix ?'
-  try {
-    return new Intl.NumberFormat('fr-FR', { style: 'currency', currency: currency || 'EUR' }).format(toNumber(price))
-  } catch {
-    return `${toNumber(price)} ${currency}`
-  }
-}
-
 /* ---------- Icônes ---------- */
-
-// Iconographie au trait fin uniforme (1,5 px), selon la charte.
-const Icon = ({ d, className = 'size-5', strokeWidth = 1.5 }) => (
-  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round" className={className} aria-hidden="true">
-    {d}
-  </svg>
-)
-const PlusIcon = (p) => <Icon {...p} d={<path d="M12 5v14M5 12h14" />} />
-const ChevronIcon = (p) => <Icon {...p} d={<path d="m6 9 6 6 6-6" />} />
-const LinkIcon = (p) => (
-  <Icon {...p} d={<><path d="M10 14a4.5 4.5 0 0 0 6.4 0l3-3a4.5 4.5 0 0 0-6.4-6.4l-1 1" /><path d="M14 10a4.5 4.5 0 0 0-6.4 0l-3 3a4.5 4.5 0 0 0 6.4 6.4l1-1" /></>} />
-)
-const HeartShape = ({ filled, className }) => (
-  <svg viewBox="0 0 24 24" className={className} aria-hidden="true" fill={filled ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round">
-    <path d="M12 20.5s-7.5-4.6-9.3-9.2C1.4 8 3.4 4.5 7 4.5c2.1 0 3.6 1.2 5 3 1.4-1.8 2.9-3 5-3 3.6 0 5.6 3.5 4.3 6.8-1.8 4.6-9.3 9.2-9.3 9.2z" />
-  </svg>
-)
 
 // Coup de cœur de 0 à 3 : un seul cœur doré, le niveau en chiffre à côté.
 // Un toucher augmente le niveau, puis revient à zéro après 3.
@@ -256,18 +237,6 @@ function Hearts({ count, onChange }) {
     </button>
   )
 }
-
-const GripIcon = ({ className }) => (
-  <svg viewBox="0 0 24 24" className={className} fill="currentColor" aria-hidden="true">
-    {[6, 12, 18].map((y) => [9, 15].map((x) => <circle key={`${x}-${y}`} cx={x} cy={y} r="1.5" />))}
-  </svg>
-)
-const CropIcon = (p) => <Icon {...p} d={<path d="M6 2v14a2 2 0 0 0 2 2h14M2 6h14a2 2 0 0 1 2 2v14" />} />
-const UserIcon = (p) => <Icon {...p} d={<><circle cx="12" cy="8" r="4" /><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6" /></>} />
-
-const ImageIcon = (p) => (
-  <Icon {...p} d={<><rect x="3" y="4" width="18" height="16" rx="3" /><circle cx="9" cy="10" r="2" /><path d="m21 16-5-5-9 9" /></>} />
-)
 
 /* ---------- Composants ---------- */
 
@@ -329,86 +298,7 @@ function EditForm({ item, onSave, onCancel }) {
   )
 }
 
-const StarIcon = ({ className }) => (
-  <svg viewBox="0 0 24 24" className={className} fill="currentColor" aria-hidden="true">
-    <path d="M12 0c.6 6.2 5.8 11.4 12 12-6.2.6-11.4 5.8-12 12-.6-6.2-5.8-11.4-12-12C6.2 11.4 11.4 6.2 12 0z" />
-  </svg>
-)
-
-/** Grande photo + vignettes ; toucher une vignette la choisit comme photo affichée dans la liste. */
-function Photos({ photos: all, cover, crops = {}, title, onChooseCover, onCrop }) {
-  // Les images qui ne se chargent pas (lien mort, site qui les bloque) sont retirées du choix.
-  const [broken, setBroken] = useState([])
-  const photos = all.filter((src) => !broken.includes(src))
-  const markBroken = (src) => setBroken((list) => (list.includes(src) ? list : [...list, src]))
-  if (!photos.length) {
-    return (
-      <div className="flex h-28 flex-col items-center justify-center gap-1 rounded-xl bg-photo text-muted">
-        <ImageIcon className="size-10" />
-        {broken.length > 0 && <span className="text-xs">Le site empêche d'afficher ses photos.</span>}
-      </div>
-    )
-  }
-  const current = photos.includes(cover) ? cover : photos[0]
-  return (
-    <div className="flex flex-col gap-2">
-      <div className="relative aspect-square w-full overflow-hidden rounded-xl bg-photo">
-        <CroppedImage key={current} src={current} crop={crops[current]} fit="contain" alt={title} onBroken={() => markBroken(current)} />
-        <button
-          onClick={() => onCrop(current)}
-          aria-label="Recadrer cette photo"
-          className="absolute right-2 bottom-2 flex h-9 items-center gap-1.5 rounded-full bg-night/75 px-3 text-sm text-ink backdrop-blur"
-        >
-          <CropIcon className="size-4" />
-          Recadrer
-        </button>
-      </div>
-      {photos.length > 1 && (
-        <>
-          <div className="no-scrollbar flex gap-2 overflow-x-auto">
-            {photos.map((src, i) => (
-              <button
-                key={src}
-                onClick={() => onChooseCover(src)}
-                aria-label={`Photo ${i + 1}${src === current ? ', affichée dans la liste' : ''}`}
-                aria-pressed={src === current}
-                className={`relative size-16 shrink-0 overflow-hidden rounded-lg border-2 bg-photo ${src === current ? 'border-gold' : 'border-transparent'}`}
-              >
-                <CroppedImage src={src} crop={crops[src]} width={200} alt="" onBroken={() => markBroken(src)} className="pointer-events-none" />
-                {src === current && (
-                  <span className="absolute top-1 right-1 flex size-5 items-center justify-center rounded-full bg-night/80">
-                    <StarIcon className="size-3 text-gold" />
-                  </span>
-                )}
-              </button>
-            ))}
-          </div>
-          <p className="m-0 text-xs text-muted">Touchez une photo pour l'afficher dans la liste.</p>
-        </>
-      )}
-      {broken.length > 0 && (
-        <p className="m-0 text-xs text-muted">
-          {broken.length} photo{broken.length > 1 ? 's' : ''} du site impossible{broken.length > 1 ? 's' : ''} à afficher.
-        </p>
-      )}
-      {photos.length === 1 && (
-        <p className="m-0 text-xs text-muted">Une seule photo trouvée : « Relire la page » pour en chercher d'autres.</p>
-      )}
-    </div>
-  )
-}
-
-function Spec({ label, value }) {
-  if (!value) return null
-  return (
-    <div className="flex gap-3 text-sm leading-snug">
-      <dt className="w-24 shrink-0 text-muted">{label}</dt>
-      <dd className="m-0 min-w-0 break-words text-ink">{value}</dd>
-    </div>
-  )
-}
-
-function ItemRow({ item, open, onToggle, onUpdate, onDelete, drag }) {
+function ItemRow({ item, open, onToggle, onUpdate, onDelete, drag, likers = [], hiddenFromFriends = false, categoryHidden = false }) {
   const [editing, setEditing] = useState(false)
   const [cropping, setCropping] = useState(null)
   const [refreshing, setRefreshing] = useState(false)
@@ -463,7 +353,16 @@ function ItemRow({ item, open, onToggle, onUpdate, onDelete, drag }) {
         <div className="flex min-w-0 flex-1 flex-col">
           {item.brand && <span className="truncate text-[11px] font-medium uppercase tracking-wider text-muted">{item.brand}</span>}
           <span className={`truncate text-[15px] font-semibold text-ink ${item.bought ? 'line-through' : ''}`}>{item.title || item.site}</span>
-          <span className="text-sm font-medium text-muted">{formatPrice(item.price, item.currency)}</span>
+          <span className="flex items-center gap-2 text-sm font-medium text-muted">
+            {formatPrice(item.price, item.currency)}
+            {likers.length > 0 && (
+              <span className="flex items-center gap-0.5 text-gold" title={`Aimé par ${likersText(likers)}`}>
+                <ThumbIcon filled className="size-3.5" />
+                <span className="text-xs">{likers.length}</span>
+              </span>
+            )}
+            {hiddenFromFriends && <EyeOffIcon className="size-4" />}
+          </span>
         </div>
       </button>
       <Hearts count={item.hearts ?? 0} onChange={(hearts) => onUpdate({ ...item, hearts })} />
@@ -509,6 +408,24 @@ function ItemRow({ item, open, onToggle, onUpdate, onDelete, drag }) {
                 <Spec label="Provenance" value={item.origin} />
                 <Spec label="Site" value={item.site} />
               </dl>
+              {likers.length > 0 && (
+                <p className="m-0 flex items-center gap-1.5 text-sm text-muted">
+                  <ThumbIcon filled className="size-4 text-gold" />
+                  Aimé par {likersText(likers)}
+                </p>
+              )}
+              <button
+                onClick={() => onUpdate({ ...item, hidden: !item.hidden })}
+                disabled={categoryHidden}
+                className="flex h-10 items-center gap-2 self-start rounded-xl px-1 text-sm text-muted disabled:opacity-70"
+              >
+                {hiddenFromFriends ? <EyeOffIcon className="size-4" /> : <EyeIcon className="size-4 text-gold" />}
+                {categoryHidden
+                  ? 'Masqué à mes amis (catégorie masquée)'
+                  : item.hidden
+                    ? 'Masqué à mes amis — toucher pour le montrer'
+                    : 'Visible par mes amis — toucher pour le masquer'}
+              </button>
               <div className="flex gap-2">
                 <button
                   onClick={() => onUpdate({ ...item, bought: !item.bought })}
@@ -559,21 +476,77 @@ const SYNC_LABELS = {
   error: 'Échec de la synchronisation',
 }
 
-function AccountPanel({ onClose }) {
+function AccountPanel({ onClose, categories }) {
   const { user, signOut } = useAuth()
   const { status, syncNow } = useSync()
+  const { settings, updateSettings } = useData()
+  const { profile } = useSocial()
+  const [editingProfile, setEditingProfile] = useState(false)
+  const toggleCategory = (c) =>
+    updateSettings({
+      hiddenCategories: settings.hiddenCategories.includes(c) ? settings.hiddenCategories.filter((x) => x !== c) : [...settings.hiddenCategories, c],
+    })
   return (
     <div className="fixed inset-0 z-20 flex items-end justify-center bg-night/70" onClick={onClose}>
       <div
         role="dialog"
         aria-label="Mon compte"
         onClick={(e) => e.stopPropagation()}
-        className="flex w-full max-w-xl flex-col gap-4 rounded-t-3xl border-t border-line bg-surface px-5 pt-5 pb-[max(1.5rem,env(safe-area-inset-bottom))]"
+        className="flex max-h-[90dvh] w-full max-w-xl flex-col gap-4 overflow-y-auto rounded-t-3xl border-t border-line bg-surface px-5 pt-5 pb-[max(1.5rem,env(safe-area-inset-bottom))]"
       >
-        <div className="flex flex-col gap-1">
-          <h2 className="m-0 font-display text-xl font-bold text-ink">Mon compte</h2>
-          <p className="m-0 truncate text-sm text-muted">{user?.email}</p>
+        <div className="flex items-center gap-3">
+          {profile && <Avatar profile={profile} size="size-12" />}
+          <div className="flex min-w-0 flex-1 flex-col">
+            <h2 className="m-0 font-display text-xl font-bold text-ink">Mon compte</h2>
+            <p className="m-0 truncate text-sm text-muted">
+              {profile ? `@${profile.username} · ` : ''}
+              {user?.email}
+            </p>
+          </div>
         </div>
+        {profile &&
+          (editingProfile ? (
+            <ProfileForm submitLabel="Enregistrer" onDone={() => setEditingProfile(false)} />
+          ) : (
+            <button onClick={() => setEditingProfile(true)} className="h-10 self-start rounded-xl border border-line px-3.5 text-sm text-ink">
+              Changer de pseudo ou de nom
+            </button>
+          ))}
+
+        <section className="flex flex-col gap-3 border-y border-line py-4">
+          <h3 className="m-0 text-xs font-semibold uppercase tracking-wider text-muted">Ce que voient mes amis</h3>
+          <p className="m-0 text-sm text-muted">Toute votre liste, sauf vos notes et ce que vous masquez ici ou article par article.</p>
+          <label className="flex items-center justify-between gap-3 text-sm text-ink">
+            Montrer mes notes personnelles
+            <input
+              type="checkbox"
+              checked={settings.shareNotes}
+              onChange={(e) => updateSettings({ shareNotes: e.target.checked })}
+              className="size-5 accent-gold"
+            />
+          </label>
+          {categories.length > 0 && (
+            <div className="flex flex-col gap-2">
+              <span className="text-sm text-ink">Catégories visibles (touchez pour masquer)</span>
+              <div className="flex flex-wrap gap-2">
+                {categories.map((c) => {
+                  const hidden = settings.hiddenCategories.includes(c)
+                  return (
+                    <button
+                      key={c}
+                      onClick={() => toggleCategory(c)}
+                      aria-pressed={!hidden}
+                      className={`flex h-9 items-center gap-1.5 rounded-full border px-3 text-sm ${hidden ? 'border-line text-muted line-through' : 'border-gold text-gold'}`}
+                    >
+                      {hidden ? <EyeOffIcon className="size-4" /> : <EyeIcon className="size-4" />}
+                      {c}
+                    </button>
+                  )
+                })}
+              </div>
+            </div>
+          )}
+        </section>
         <div className="flex items-center gap-2 text-sm">
           <span className={`size-2 rounded-full ${status === 'error' ? 'bg-red-400' : status === 'synced' ? 'bg-gold' : 'bg-muted'}`} />
           <span className="text-ink">{SYNC_LABELS[status]}</span>
@@ -596,8 +569,12 @@ function AccountPanel({ onClose }) {
 }
 
 export default function App() {
-  const { items, addItem: saveItem, updateItem, deleteItem, moveItem } = useData()
+  const { items, settings, addItem: saveItem, updateItem, deleteItem, moveItem } = useData()
   const { status } = useSync()
+  const { myLikes, incoming, invite } = useSocial()
+  // Onglets : ma liste / mes amis (un lien d'invitation ouvre directement les amis).
+  const [tab, setTab] = useState(() => (invite ? 'friends' : 'list'))
+  const [viewingFriend, setViewingFriend] = useState(null)
   const [accountOpen, setAccountOpen] = useState(false)
   const [url, setUrl] = useState('')
   const [loading, setLoading] = useState(false)
@@ -823,6 +800,7 @@ export default function App() {
           </div>
         </div>
 
+        {tab === 'list' && (<>
         <form onSubmit={addItem} className="flex flex-col gap-2">
           <label className="sr-only" htmlFor="url">Lien de l'article</label>
           <input
@@ -951,14 +929,21 @@ export default function App() {
             </div>
           </div>
         )}
+        </>)}
       </header>
 
       <datalist id="categories">
         {allCategories.map((c) => <option key={c} value={c} />)}
       </datalist>
 
-      <main className="flex-1 px-4 pb-[max(1.5rem,env(safe-area-inset-bottom))] pt-4">
-        {shown.length === 0 ? (
+      <main className="flex-1 px-4 pt-4 pb-[calc(5.5rem+env(safe-area-inset-bottom))]">
+        {tab === 'friends' ? (
+          viewingFriend ? (
+            <FriendWishlist key={viewingFriend.other} link={viewingFriend} onBack={() => setViewingFriend(null)} />
+          ) : (
+            <FriendsScreen onOpenFriend={(link) => { setViewingFriend(link); window.scrollTo(0, 0) }} />
+          )
+        ) : shown.length === 0 ? (
           <div className="mt-16 flex flex-col items-center gap-2 text-center">
             <p className="m-0 font-display text-xl font-bold text-ink">Aucune envie pour l'instant</p>
             <p className="m-0 font-serif text-sm italic text-muted">« Collez le lien d'un article pour lui trouver sa place. »</p>
@@ -974,12 +959,40 @@ export default function App() {
                 onUpdate={updateItem}
                 onDelete={deleteItem}
                 drag={dragFor(item, index)}
+                likers={myLikes[item.id] ?? []}
+                hiddenFromFriends={item.hidden || settings.hiddenCategories.includes(item.category)}
+                categoryHidden={settings.hiddenCategories.includes(item.category)}
               />
             ))}
           </ul>
         )}
       </main>
-      {accountOpen && <AccountPanel onClose={() => setAccountOpen(false)} />}
+      <nav className="fixed inset-x-0 bottom-0 z-10 mx-auto flex max-w-xl border-t border-line bg-night/95 pb-[env(safe-area-inset-bottom)] backdrop-blur">
+        {[
+          ['list', 'Ma liste', ListIcon, 0],
+          ['friends', 'Amis', FriendsIcon, incoming.length],
+        ].map(([key, label, TabIcon, badge]) => (
+          <button
+            key={key}
+            onClick={() => {
+              if (key === 'friends' && tab === 'friends') setViewingFriend(null)
+              setTab(key)
+              window.scrollTo(0, 0)
+            }}
+            aria-current={tab === key ? 'page' : undefined}
+            className={`relative flex h-16 flex-1 flex-col items-center justify-center gap-0.5 text-xs ${tab === key ? 'text-gold' : 'text-muted'}`}
+          >
+            <TabIcon className="size-6" />
+            {label}
+            {badge > 0 && (
+              <span className="absolute top-2 left-1/2 ml-2 flex h-5 min-w-5 items-center justify-center rounded-full bg-gold px-1 text-[11px] font-bold text-night">
+                {badge}
+              </span>
+            )}
+          </button>
+        ))}
+      </nav>
+      {accountOpen && <AccountPanel categories={allCategories} onClose={() => setAccountOpen(false)} />}
     </div>
   )
 }

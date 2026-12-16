@@ -22,3 +22,10 @@ npm run build
 ```
 
 Chaque push sur `main` déploie automatiquement sur GitHub Pages.
+
+## Réseau social
+
+- Chaque utilisateur choisit un **pseudo** (table `wishlist_profiles`) ; on ajoute un ami par recherche de pseudo ou par lien d'invitation (`…/wishlist/?ami=pseudo`), l'ami accepte (`wishlist_friendships`).
+- Les amis voient la liste par la fonction `wishlist_friend_list`, qui retire les articles masqués, les catégories masquées et les notes (sauf si on choisit de les montrer). La table `wishlist_data` reste lisible uniquement par son propriétaire.
+- « J'aime » sur les articles des amis : table `wishlist_likes`.
+- Migrations : `supabase/migrations/20261216_wishlist_social.sql` et `20261216b_wishlist_is_friend.sql` (déjà appliquées).
