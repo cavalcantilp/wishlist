@@ -62,3 +62,10 @@ Chaque push sur `main` déploie automatiquement sur GitHub Pages.
 - Les photos proposées viennent surtout de la galerie de la page (`src/lib/gallery.js`) : le plus petit bloc de la page affichée qui réunit
   3 à 15 images différentes. Les images de menus, de pied de page, de fenêtres cachées et celles qui sont des liens vers d'autres pages
   (produits suggérés, bannières) sont écartées. Essayé sur une vraie page de boutique Shopify (loom.fr) : la galerie de 5 photos est reconnue.
+
+## Chercher sur Vinted (Vêtements)
+
+Vinted n'a pas d'API publique et ne permet pas à une autre appli de lancer sa recherche par photo. Le bouton « Chercher sur Vinted »
+(articles de la catégorie Vêtements, dans ma liste et dans celle d'un ami) enregistre donc la photo principale sur le téléphone
+(menu de partage sur iPhone, téléchargement ailleurs, image servie en JPEG par wsrv.nl), puis ouvre Vinted : on y touche l'icône
+appareil photo de la recherche et on choisit cette photo.

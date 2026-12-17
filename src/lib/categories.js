@@ -124,5 +124,6 @@ export function guessCategory({ title = '', url = '', description = '', breadcru
   return best ? { category: best.category, subcategory: best.subcategory } : { category, subcategory: '' }
 }
 
-/** Matière et provenance n'ont de sens que pour les vêtements. */
-export const hasMaterial = (category) => category === 'Vêtements'
+/** Vêtements : seule catégorie où matière, provenance et « Chercher sur Vinted » ont du sens. */
+export const isClothing = (category) => category === 'Vêtements'
+export const hasMaterial = isClothing

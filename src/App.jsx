@@ -8,7 +8,8 @@ import { readProductData } from './lib/productData'
 import { useAuth } from './state/AuthContext'
 import { EMPTY_ITEM, useData } from './state/DataContext'
 import { readHtmlPrice } from './lib/price'
-import { DEFAULT_CATEGORIES, guessCategory, hasMaterial, subcategoriesOf } from './lib/categories'
+import { DEFAULT_CATEGORIES, guessCategory, hasMaterial, isClothing, subcategoriesOf } from './lib/categories'
+import { VintedIcon, VintedSearch } from './components/VintedSearch'
 import { imageList, isImageUrl, photoKey, withoutRemoved } from './lib/images'
 import { pageGallery } from './lib/gallery'
 import { productImages } from './lib/pageImages'
@@ -386,6 +387,7 @@ function ItemRow({ item, open, onToggle, onUpdate, onDelete, drag, likers = [], 
   const [editing, setEditing] = useState(false)
   const [cropping, setCropping] = useState(null)
   const [refreshing, setRefreshing] = useState(false)
+  const [vinted, setVinted] = useState(false)
   const [refreshMessage, setRefreshMessage] = useState('')
   // Vignette : la photo choisie, sinon la première qui se charge.
   const [brokenThumbs, setBrokenThumbs] = useState([])
@@ -566,6 +568,16 @@ function ItemRow({ item, open, onToggle, onUpdate, onDelete, drag, likers = [], 
                   </a>
                 )}
               </div>
+              {isClothing(item.category) && thumb && (
+                <button
+                  onClick={() => setVinted(true)}
+                  className="flex h-11 items-center justify-center gap-2 rounded-xl border border-line text-sm font-medium text-ink"
+                >
+                  <VintedIcon className="size-5 text-gold" />
+                  {t('vintedSearch')}
+                </button>
+              )}
+              {vinted && <VintedSearch photo={thumb} title={item.title} onClose={() => setVinted(false)} />}
               {item.url && (
                 <div className="flex flex-col items-center gap-1">
                   <button

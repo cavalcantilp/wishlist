@@ -4,7 +4,8 @@ import { useSocial } from '../../state/SocialContext'
 import { CroppedImage } from '../ProductImage'
 import { PullToRefresh } from '../PullToRefresh'
 import { ChevronIcon, GiftIcon, HeartShape, ImageIcon, LinkIcon, Photos, SORTS, Spec, ThumbIcon, formatPrice, likersText } from '../shared'
-import { hasMaterial } from '../../lib/categories'
+import { hasMaterial, isClothing } from '../../lib/categories'
+import { VintedIcon, VintedSearch } from '../VintedSearch'
 import { Avatar, displayName } from './Avatar'
 
 const FRIEND_SORTS = { ...SORTS, manual: { ...SORTS.manual, label: 'sortFriend' } }
@@ -12,6 +13,7 @@ const FRIEND_SORTS = { ...SORTS, manual: { ...SORTS.manual, label: 'sortFriend' 
 function FriendItem({ item, open, onToggle, likers, liked, onLike, gift, friendName, onGift }) {
   const { t, tc } = useLanguage()
   const thumb = [item.cover, ...(item.photos ?? [])].find((src) => src && item.photos?.includes(src))
+  const [vinted, setVinted] = useState(false)
   return (
     <li data-id={item.id} className={`overflow-hidden rounded-2xl border border-line/60 bg-surface ${item.bought && !open ? 'opacity-55' : ''}`}>
       <div className="flex items-center pr-1">
@@ -95,6 +97,16 @@ function FriendItem({ item, open, onToggle, likers, liked, onLike, gift, friendN
             )}
           </div>
           )}
+          {isClothing(item.category) && thumb && (
+            <button
+              onClick={() => setVinted(true)}
+              className="flex h-11 items-center justify-center gap-2 rounded-xl border border-line text-sm font-medium text-ink"
+            >
+              <VintedIcon className="size-5 text-gold" />
+              {t('vintedSearch')}
+            </button>
+          )}
+          {vinted && <VintedSearch photo={thumb} title={item.title} onClose={() => setVinted(false)} />}
           {item.url && (
             <a href={item.url} target="_blank" rel="noreferrer" className="flex h-11 items-center justify-center gap-1.5 rounded-xl border border-line text-sm font-medium text-ink">
               <LinkIcon className="size-4" />
